@@ -1,4 +1,6 @@
-"""Pretend arbitrage: buy one team on Kalshi and the other team on Polymarket US for less than $1 in total."""
+"""Pretend arbitrage: cover both teams for less than $1 in total, because one of them has to pay $1.
+
+KalshiArb uses only Kalshi. ArbEngine uses Kalshi + Polymarket US (off by default, see config.json)."""
 from collections import defaultdict
 from engine import fee, unit_fee
 
@@ -9,12 +11,14 @@ def pus_fee(qty, price, rate):
 
 
 class ArbEngine:
-    name = "arbitrage"
+    name = "two_app_arb"
+    wallets = ("kalshi", "pus")                   # money can't jump between apps mid-game
+    places = ("Kalshi", "Polymarket US")
 
     def __init__(self, cfg, on_trade=None):
         self.c = {**cfg, **cfg["arbitrage"]}
         self.start = float(cfg["starting_balance"])
-        self.cash = {"kalshi": self.start / 2, "pus": self.start / 2}   # money can't jump between apps mid-game
+        self.cash = {w: self.start / len(set(self.wallets)) for w in self.wallets}
         self.pos, self.pending, self.cool = {}, {}, {}
         self.trades, self.signals, self.missed, self.broken = [], 0, 0, 0
         self.gaps = {"before fees": 0, "after fees": 0}
@@ -27,20 +31,29 @@ class ArbEngine:
     def halted(self):
         return sum(t["pnl"] for t in self.trades) <= -self.start * self.c["daily_loss_halt_pct"]
 
+    def views(self, s):
+        """Prices of both teams at the first place and at the second place."""
+        return s.get("kalshi") or {}, s.get("pus") or {}
+
+    def fee2(self, q, px, mult):
+        return pus_fee(q, px, self.c["polymarket_us_fee"])
+
+    def unit2(self, px, mult):
+        return self.c["polymarket_us_fee"] * px * (1 - px)
+
     def edge(self, ka, pa, mult):
-        return 1 - ka - pa - unit_fee(ka, mult) - self.c["polymarket_us_fee"] * pa * (1 - pa)
+        return 1 - ka - pa - unit_fee(ka, mult) - self.unit2(pa, mult)
 
     def step(self, s):
         g, t = s["game"], s["t"]
         if s.get("result"):
             self.pending.pop(g, None)
             for p in self.pos.pop(g, []):
-                venue = "kalshi" if p["kteam"] == s["result"] else "pus"
+                venue = self.wallets[p["kteam"] != s["result"]]
                 self.cash[venue] += p["qty"]
                 self._record(g, t, p, 1.0, "settled")
             return
-        k = {x: b for x, b in (s.get("kalshi") or {}).items() if b}
-        u = {x: b for x, b in (s.get("pus") or {}).items() if b}
+        k, u = ({x: b for x, b in v.items() if b} for v in self.views(s))
         mult = s.get("mult", 1.0)
         if g in self.pending:
             if t >= self.pending[g]["due"]:
@@ -49,7 +62,7 @@ class ArbEngine:
         if not s.get("live") or len(k) != 2 or len(u) != 2 or set(k) != set(u):
             return
         a, b = sorted(k)
-        # Two ways to cover both teams: A on Kalshi + B on Polymarket US, or the reverse.
+        # Two ways to cover both teams: A at the first place + B at the second, or the reverse.
         e, kt, ut = max((self.edge(k[x]["ask"], u[y]["ask"], mult), x, y) for x, y in ((a, b), (b, a)))
         raw = min(k[a]["ask"] + u[b]["ask"], k[b]["ask"] + u[a]["ask"]) < 1 - 1e-9
         for label, now in (("before fees", raw), ("after fees", e > 0)):
@@ -69,7 +82,8 @@ class ArbEngine:
             return                                # flash gaps vanish before both orders fill
         ka, pa = k[kt]["ask"], u[ut]["ask"]
         q = int(min(self.start * self.c["stake_pct"] / (ka + pa), k[kt]["ask_sz"], u[ut]["ask_sz"],
-                    self.cash["kalshi"] * .95 / ka, self.cash["pus"] * .95 / pa))
+                    *((self.cash["kalshi"] * .95 / (ka + pa),) if len(self.cash) == 1 else
+                      (self.cash["kalshi"] * .95 / ka, self.cash["pus"] * .95 / pa))))
         if q >= 1:
             self.signals += 1
             self.pending[g] = dict(kteam=kt, uteam=ut, ka=ka, pa=pa, qty=q, edge=round(e, 4), due=t + self.c["fill_delay_seconds"])
@@ -78,7 +92,7 @@ class ArbEngine:
         o = self.pending.pop(g)
         self.cool[g] = t + self.c["cooldown_seconds"]
         kb, ub = k.get(o["kteam"]), u.get(o["uteam"])
-        rate, q = self.c["polymarket_us_fee"], o["qty"]
+        q = o["qty"]
         k_ok = kb and kb["ask"] <= o["ka"] + 1e-9 and kb["ask_sz"] >= q
         u_ok = ub and ub["ask"] <= o["pa"] + 1e-9 and ub["ask_sz"] >= q
         if not k_ok and not u_ok:
@@ -86,33 +100,33 @@ class ArbEngine:
             return
         p = dict(kteam=o["kteam"], uteam=o["uteam"], qty=q, t=t, edge=o["edge"])
         if k_ok and u_ok:
-            return self._lock(g, p, kb["ask"], ub["ask"], mult, rate)
+            return self._lock(g, p, kb["ask"], ub["ask"], mult)
         # Only one side filled: the real danger. Take the cheaper way out, each made 1c worse to be careful:
         # buy the other side anyway, or sell back what we got.
         self.broken += 1
         have, other = (kb, ub) if k_ok else (ub, kb)
-        f = (lambda px: fee(q, px, mult), lambda px: pus_fee(q, px, rate))
+        f = (lambda px: fee(q, px, mult), lambda px: self.fee2(q, px, mult))
         f_have, f_other = f if k_ok else f[::-1]
         back = max(have["bid"] - .01, 0)
         dump = q * (back - have["ask"]) - f_have(have["ask"]) - f_have(back)
         if other:
             px = min(other["ask"] + .01, .99)
             finish = q * (1 - have["ask"] - px) - f_have(have["ask"]) - f_other(px)
-            wallet = "pus" if k_ok else "kalshi"
+            wallet = self.wallets[1 if k_ok else 0]
             if finish >= dump and self.cash[wallet] >= q * px + f_other(px):
-                return self._lock(g, p, *((have["ask"], px) if k_ok else (px, have["ask"])), mult, rate)
-        self.cash["kalshi" if k_ok else "pus"] += dump
+                return self._lock(g, p, *((have["ask"], px) if k_ok else (px, have["ask"])), mult)
+        self.cash[self.wallets[0 if k_ok else 1]] += dump
         self._record(g, t, {**p, "cost": have["ask"], "fees": f_have(have["ask"]) + f_have(back)}, back, "one side missed")
 
-    def _lock(self, g, p, ka, pa, mult, rate):
+    def _lock(self, g, p, ka, pa, mult):
         q = p["qty"]
-        fk, fu = fee(q, ka, mult), pus_fee(q, pa, rate)
-        self.cash["kalshi"] -= q * ka + fk
-        self.cash["pus"] -= q * pa + fu
+        fk, fu = fee(q, ka, mult), self.fee2(q, pa, mult)
+        self.cash[self.wallets[0]] -= q * ka + fk
+        self.cash[self.wallets[1]] -= q * pa + fu
         self.pos.setdefault(g, []).append({**p, "cost": round(ka + pa, 4), "fees": fk + fu})
 
     def _record(self, g, t, p, out, why):
-        tr = dict(variant=self.name, game=g, team=f"{p['kteam']} (Kalshi) + {p['uteam']} (Polymarket US)",
+        tr = dict(variant=self.name, game=g, team=f"{p['kteam']} ({self.places[0]}) + {p['uteam']} ({self.places[1]})",
                   opened=round(p["t"], 1), closed=round(t, 1), qty=p["qty"], entry=p["cost"], exit=out,
                   fees=round(p["fees"], 4), pnl=round(p["qty"] * (out - p["cost"]) - p["fees"], 4),
                   expected_edge=p["edge"], why=why)
@@ -127,6 +141,28 @@ class ArbEngine:
                 self._record(g, last[g]["t"], p, 1.0, "both sides locked")
 
     def note(self):
-        return (f"  arbitrage gaps seen: {self.gaps['before fees']} before fees, {self.gaps['after fees']} after fees"
+        return (f"  {self.name} gaps seen: {self.gaps['before fees']} before fees, {self.gaps['after fees']} after fees"
                 f" | best {'n/a' if self.best is None else format(self.best * 100, '+.1f') + 'c per $1 pair'}"
                 f" | only one side filled: {self.broken}")
+
+
+class KalshiArb(ArbEngine):
+    """Each game has two Kalshi markets, one per team. They should agree. When they don't, cover both teams:
+    YES on both, or NO on both (NO on one team pays when the other wins)."""
+    name = "kalshi_arb"
+    wallets = ("kalshi", "kalshi")
+    places = ("market 1", "market 2")
+
+    def views(self, s):
+        k = s.get("kalshi") or {}
+        if len(k) != 2 or not all(k.values()):
+            return {}, {}
+        a, b = sorted(k)
+        no = lambda m: dict(bid=round(1 - m["ask"], 4), bid_sz=m["ask_sz"], ask=round(1 - m["bid"], 4), ask_sz=m["bid_sz"])
+        return {a: k[a], b: no(k[a])}, {b: k[b], a: no(k[b])}
+
+    def fee2(self, q, px, mult):
+        return fee(q, px, mult)
+
+    def unit2(self, px, mult):
+        return unit_fee(px, mult)

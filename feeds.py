@@ -3,7 +3,7 @@ import json, os, re, statistics, time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import requests
-from teams import team
+from teams import learn, team
 
 KALSHI = "https://external-api.kalshi.com/trade-api/v2"
 GAMMA = "https://gamma-api.polymarket.com"
@@ -11,9 +11,12 @@ PUS = "https://gateway.polymarket.us"   # the US app: separate prices from polym
 CLOB = "https://clob.polymarket.com"
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/{}/scoreboard"
 ODDS = "https://api.the-odds-api.com/v4/sports/{}/odds/"
-ESPN_PATH = {"NBA": "basketball/nba", "NFL": "football/nfl", "NHL": "hockey/nhl"}
-ODDS_KEY = {"NBA": "basketball_nba", "NFL": "americanfootball_nfl", "NHL": "icehockey_nhl"}
+ESPN_PATH = {"NBA": "basketball/nba", "NFL": "football/nfl", "NHL": "hockey/nhl",
+             "NCAAMB": "basketball/mens-college-basketball"}
+ODDS_KEY = {"NBA": "basketball_nba", "NFL": "americanfootball_nfl", "NHL": "icehockey_nhl",
+            "NCAAMB": "basketball_ncaab"}
 POLY_TAG = {"NBA": 745, "NFL": 450, "NHL": 899}
+POLY_SERIES = {"NCAAMB": 10470}          # college games are missing from /markets, so these use /events
 ET = ZoneInfo("America/New_York")
 S = requests.Session()
 S.mount("https://", requests.adapters.HTTPAdapter(pool_connections=16, pool_maxsize=16))
@@ -42,7 +45,7 @@ def parse_kalshi_event(league, ev):
     date = datetime.strptime(m[1].title(), "%y%b%d").date().isoformat()
     tick = {}
     for mk in ev.get("markets") or []:
-        t = team(league, mk["ticker"].rsplit("-", 1)[-1])
+        t = team(league, mk.get("yes_sub_title") if league == "NCAAMB" else mk["ticker"].rsplit("-", 1)[-1])
         if t:
             tick[t] = mk["ticker"]
     if len(tick) != 2:
@@ -124,9 +127,18 @@ def parse_poly_market(league, mk):
 
 
 def poly_games(leagues):
-    # /markets, not /events: one event carries 2 MB of side bets, one market about 6 KB.
+    # /markets where possible: one event can carry 2 MB of side bets, one market about 6 KB.
     out = {}
     for lg in leagues:
+        if lg in POLY_SERIES:
+            for off in range(0, 400, 20):
+                r = S.get(f"{GAMMA}/events", params=dict(series_id=POLY_SERIES[lg], closed="false", limit=20, offset=off), timeout=30)
+                r.raise_for_status()
+                evs = r.json()
+                out.update(filter(None, (parse_poly_market(lg, m) for e in evs for m in e.get("markets") or [])))
+                if len(evs) < 20:
+                    break
+            continue
         for off in range(0, 2000, 100):
             page = get(f"{GAMMA}/markets", sports_market_types="moneyline", tag_id=POLY_TAG[lg],
                        closed="false", limit=100, offset=off)
@@ -209,6 +221,9 @@ def parse_espn(league, d):
     out = {}
     for ev in d.get("events", []):
         c = ev["competitions"][0]
+        if league == "NCAAMB":
+            for x in c["competitors"]:
+                learn(x["team"])
         sc = {team(league, x["team"].get("displayName")): x.get("score") for x in c["competitors"]}
         if None in sc or len(sc) != 2:
             continue
@@ -222,7 +237,8 @@ def scores(league):
     now, out = datetime.now(ET), {}
     days = [now] + ([now - timedelta(days=1)] if now.hour < 5 else [])
     for d in days:
-        out.update(parse_espn(league, get(ESPN.format(ESPN_PATH[league]), dates=d.strftime("%Y%m%d"))))
+        out.update(parse_espn(league, get(ESPN.format(ESPN_PATH[league]), dates=d.strftime("%Y%m%d"),
+                                          **(dict(groups=50, limit=400) if league == "NCAAMB" else {}))))
     return out
 
 

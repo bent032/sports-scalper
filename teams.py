@@ -1,4 +1,9 @@
-"""One name per team (the nickname), so Kalshi, Polymarket, ESPN and sportsbooks can be matched."""
+"""One name per team, so Kalshi, Polymarket, ESPN and sportsbooks can be matched.
+
+Pro teams use the fixed list below. College teams are learned from ESPN's scoreboard, which gives every
+school's place name, full name and short name."""
+import re
+import unicodedata
 _RAW = {
 "NBA": """Hawks ATL|Celtics BOS|Nets BKN BRK|Hornets CHA CHO|Bulls CHI|Cavaliers CLE|Mavericks DAL|Nuggets DEN
 Pistons DET|Warriors GSW GS|Rockets HOU|Pacers IND|Clippers LAC|Lakers LAL|Grizzlies MEM|Heat MIA|Bucks MIL
@@ -24,8 +29,31 @@ for lg, raw in _RAW.items():
             ABBR[lg][a] = name
 
 
+COLLEGE = {}
+
+
+def _norm(x):
+    x = unicodedata.normalize("NFKD", x or "").encode("ascii", "ignore").decode().lower().replace("&", " and ")
+    x = re.sub(r"[^a-z0-9 ]", " ", re.sub(r"['.]", "", x))
+    return re.sub(r" st$", " state", " ".join(x.split()))         # "Kent St." = "Kent State"
+
+
+def learn(t):
+    """Remember one college team from ESPN. A name shared by two schools is thrown out, not guessed."""
+    loc = t.get("location") or ""
+    plain = re.sub(r" (U|University)$", "", loc)                   # "Seattle U" = "Seattle"
+    names = {loc, plain, t.get("displayName"), f"{plain} {t.get('name') or ''}", t.get("shortDisplayName")}
+    if loc == "Miami":
+        names |= {"Miami (FL)", "Miami FL", "Miami Florida"}
+    for n in filter(None, map(_norm, names)):
+        if COLLEGE.setdefault(n, loc) != loc:
+            COLLEGE[n] = None
+
+
 def team(league, text):
     """'BOS', 'Celtics' or 'Boston Celtics' -> 'Celtics'. None if unknown."""
+    if league not in ABBR:
+        return COLLEGE.get(_norm(text))
     text = (text or "").strip()
     if text.upper() in ABBR[league]:
         return ABBR[league][text.upper()]

@@ -3,12 +3,13 @@ import argparse, csv, glob, json, os, random, time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import feeds
-from arbitrage import ArbEngine
+from arbitrage import ArbEngine, KalshiArb
 from engine import Engine, print_cards
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, "config.json")))
-NAMES = [*CFG["variants"], "arbitrage"]
+PUS_LEAGUES = [x for x in CFG["leagues"] if x != "NCAAMB"] if CFG["use_polymarket_us"] else []
+NAMES = [*CFG["variants"], "kalshi_arb"] + (["two_app_arb"] if PUS_LEAGUES else [])
 FIELDS = "variant game team opened closed qty entry exit fees pnl expected_edge why".split()
 
 
@@ -23,12 +24,15 @@ def attempt(label, fn, *a):
 def check():
     """Phase 1: can we reach every feed, and do the games line up?"""
     ok, total = True, 0
-    pm = attempt("Polymarket", feeds.poly_games, CFG["leagues"])
-    ok &= pm is not None
-    pm = pm or {}
-    us = attempt("Polymarket US", feeds.pus_games, CFG["leagues"])
+    attempt("ESPN college teams", feeds.scores, "NCAAMB")            # teaches the bot the college names
+    pm = {}
+    for lg in CFG["leagues"]:
+        r = attempt(f"Polymarket {lg}", feeds.poly_games, [lg])
+        ok &= r is not None
+        pm.update(r or {})
+    us = attempt("Polymarket US", feeds.pus_games, PUS_LEAGUES)
     if us is None:
-        print("  ! Arbitrage will sit out this run. The scalper doesn't need Polymarket US.")
+        print("  ! The two-app arbitrage will sit out. Everything else still runs.")
         print("    reason given:", attempt("asking why", feeds.pus_refusal))
     us = us or {}
     with ThreadPoolExecutor(8) as pool:
@@ -42,8 +46,10 @@ def check():
             both = [g for g in games if g in pm]
             total += len(both)
             print(f"\n{lg}: Kalshi {len(games)} games | Polymarket {sum(g.startswith(lg) for g in pm)} | "
-                  f"Polymarket US {sum(g.startswith(lg) for g in us)} | matched: {len(both)} (all 3 apps: {sum(g in us for g in both)}) | ESPN today {len(sc)} ({sum(x['state'] == 'in' for x in sc.values())} live) | fee x{mult}")
-            if bad:
+                  f"matched: {len(both)}{f' (also on Polymarket US: {sum(g in us for g in both)})' if PUS_LEAGUES else ''} | ESPN today {len(sc)} ({sum(x['state'] == 'in' for x in sc.values())} live) | fee x{mult}")
+            if bad and lg == "NCAAMB":
+                print(f"  {len(bad)} other Kalshi college games skipped (not playing today, or a name that didn't match): {bad[:8]}")
+            elif bad:
                 print("  could not read these Kalshi events:", bad[:5])
             for g in [g for g in both if g in sc][:4] or both[:2]:
                 kb = attempt("order book", feeds.kalshi_books, games[g].values(), pool) or {}
@@ -51,7 +57,7 @@ def check():
                 ub = (feeds.pus_books({g: us[g]}, pool)[g] if g in us else None) or {}
                 print(" ", g, sc.get(g, {}).get("state", ""))
                 for tm, tk in games[g].items():
-                    print(f"    {tm:<15} Kalshi {kb.get(tk)}   Polymarket.com {pb.get(pm[g][tm])}   Polymarket US {ub.get(tm)}")
+                    print(f"    {tm:<15} Kalshi {kb.get(tk)}   Polymarket.com {pb.get(pm[g][tm])}" + (f"   Polymarket US {ub.get(tm)}" if PUS_LEAGUES else ""))
     print("\nSportsbook key:", "set" if os.environ.get("ODDS_API_KEY") else "not set (optional)")
     if ok and not total:
         ok = False
@@ -61,7 +67,21 @@ def check():
 
 
 def engines(on_trade=None):
-    return [Engine(n, CFG, on_trade) for n in CFG["variants"]] + [ArbEngine(CFG, on_trade)]
+    return [Engine(n, CFG, on_trade) for n in CFG["variants"]] + [KalshiArb(CFG, on_trade)] \
+        + ([ArbEngine(CFG, on_trade)] if PUS_LEAGUES else [])
+
+
+def discover(kal, pm, us):
+    """Refresh the list of games. Runs in the background, so price checks don't pause for it."""
+    if "NCAAMB" in CFG["leagues"]:
+        attempt("ESPN college teams", feeds.scores, "NCAAMB")
+    for lg in CFG["leagues"]:
+        r = attempt(f"Kalshi {lg}", feeds.kalshi_games, lg)
+        if r:
+            kal.update(r[0])
+        pm.update(attempt(f"Polymarket {lg}", feeds.poly_games, [lg]) or {})
+    if PUS_LEAGUES:
+        us.update(attempt("Polymarket US", feeds.pus_games, PUS_LEAGUES) or {})
 
 
 def run(minutes):
@@ -81,28 +101,27 @@ def run(minutes):
     kal, pm, us, sc, bk = {}, {}, {}, {}, {}
     mult = {lg: attempt(f"{lg} fees", feeds.fee_multiplier, lg) for lg in CFG["leagues"]}
     mult = {lg: m if m is not None else 1.0 for lg, m in mult.items()}
-    next_find = next_score = next_book = next_beat = 0
+    next_find = next_book = next_beat = 0
+    next_score = {}
     end, ticks = time.time() + minutes * 60, 0
     pool = ThreadPoolExecutor(12)
     try:
         while time.time() < end:
             t0 = time.time()
-            if t0 >= next_find:                    # list of games, every 10 minutes
-                next_find = t0 + 600
-                for lg in CFG["leagues"]:
-                    r = attempt(f"Kalshi {lg}", feeds.kalshi_games, lg)
-                    if r:
-                        kal.update(r[0])
-                pm.update(attempt("Polymarket", feeds.poly_games, CFG["leagues"]) or {})
-                us.update(attempt("Polymarket US", feeds.pus_games, CFG["leagues"]) or {})
-            if t0 >= next_score:                   # who is playing right now, every 10 seconds
-                next_score = t0 + 10
-                for lg, r in zip(CFG["leagues"], pool.map(lambda l: attempt(f"ESPN {l}", feeds.scores, l), CFG["leagues"])):
+            if t0 >= next_find:                    # list of games, every 30 minutes
+                first, next_find = not next_find, t0 + 1800
+                finding = pool.submit(discover, kal, pm, us)
+                if first:
+                    finding.result()
+            due = [lg for lg in CFG["leagues"] if t0 >= next_score.get(lg, 0)]
+            if due:                                # who is playing right now (the college page is big: every 30 s)
+                next_score.update({lg: t0 + (30 if lg == "NCAAMB" else 10) for lg in due})
+                for lg, r in zip(due, pool.map(lambda l: attempt(f"ESPN {l}", feeds.scores, l), due)):
                     if r is not None:
                         sc = {g: v for g, v in sc.items() if not g.startswith(lg + ":")} | r
                     else:                          # score feed is down: treat the league as not live
                         sc = {g: v for g, v in sc.items() if not g.startswith(lg + ":")}
-            live = [g for g, v in sc.items() if v["state"] == "in" and g in kal and (g in pm or g in us)]
+            live = [g for g, v in sc.items() if v["state"] == "in" and g in kal]
             held = {g for e in es for g in (*e.pos, *e.pending)}
             for g in held:                         # game over with a position still open: use Kalshi's result
                 if g not in done and sc.get(g, {}).get("state") == "post" and t0 >= last[g].get("asked", 0) + 20:
@@ -142,7 +161,7 @@ def run(minutes):
             if t0 >= next_beat:
                 next_beat = t0 + 60
                 rec.flush()
-                print(time.strftime("%H:%M"), f"live games matched: {len(live)} | "
+                print(time.strftime("%H:%M"), f"live games: {len(live)} ({sum(g in pm for g in live)} also on Polymarket) | "
                       + " | ".join(f"{e.name} {len(e.trades)} trades {sum(t['pnl'] for t in e.trades):+.2f}" for e in es), flush=True)
             time.sleep(max(0, (max(CFG["poll_seconds"], len(watch) / 15) if watch else 15) - (time.time() - t0)))
     except KeyboardInterrupt:

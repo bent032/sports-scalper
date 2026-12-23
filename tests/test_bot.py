@@ -2,7 +2,7 @@ import csv, glob, os, sys
 import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bot, feeds
-from arbitrage import ArbEngine, pus_fee
+from arbitrage import ArbEngine, KalshiArb, pus_fee
 from engine import Engine, fee
 from teams import team
 
@@ -186,6 +186,7 @@ def test_full_run_on_fake_internet_then_replay_matches(tmp_path, monkeypatch, bu
     """Runs the real loop against fake feeds: Polymarket jumps, Kalshi follows later. Replay must agree."""
     import requests
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(bot, "PUS_LEAGUES", ["NBA"])
     clock = {"t": 1_800_000_000.0}
     monkeypatch.setattr(bot.time, "time", lambda: clock["t"])
     monkeypatch.setattr(bot.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + max(s, .1)))
@@ -231,11 +232,14 @@ def test_full_run_on_fake_internet_then_replay_matches(tmp_path, monkeypatch, bu
     class Events:
         raise_for_status = staticmethod(lambda: None)
         json = staticmethod(lambda: {"events": [PUS_EVENT]})
-    monkeypatch.setattr(feeds.S, "get", lambda *a, **k: Events)
+
+    class Nothing(Events):
+        json = staticmethod(lambda: [])
+    monkeypatch.setattr(feeds.S, "get", lambda url, **k: Events if "polymarket.us" in url else Nothing)
     monkeypatch.setattr(feeds.S, "post", lambda *a, **k: Post)
     bot.run(2)
     live = list(csv.DictReader(open(glob.glob("data/trades-*.csv")[0])))
-    assert {t["variant"] for t in live} == set(bot.NAMES)
+    assert {t["variant"] for t in live} == {*CFG["variants"], "two_app_arb"}
     assert all(float(t["pnl"]) > 0 and t["why"] in ("gap closed", "both sides locked") for t in live)
     seen = []
     monkeypatch.setattr(bot, "print_cards", lambda tr, n: seen.extend(tr))
@@ -247,3 +251,49 @@ def test_no_code_can_place_an_order():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     src = "".join(open(os.path.join(root, f)).read() for f in ("bot.py", "feeds.py", "engine.py", "arbitrage.py"))
     assert "/portfolio" not in src and "KALSHI-ACCESS" not in src
+
+
+def test_college_names_match_across_sites():
+    import teams
+    teams.COLLEGE.clear()
+    mk = lambda loc, name, short: {"team": dict(location=loc, name=name, displayName=f"{loc} {name}", shortDisplayName=short), "score": "1"}
+    d = lambda a, b: {"date": "2026-12-23T03:00Z", "status": {"type": {"state": "in"}}, "competitions": [{"competitors": [a, b]}]}
+    e = feeds.parse_espn("NCAAMB", {"events": [
+        d(mk("Washington State", "Cougars", "Washington St"), mk("Eastern Washington", "Eagles", "E Washington")),
+        d(mk("Seattle U", "Redhawks", "Seattle U"), mk("Hawai'i", "Rainbow Warriors", "Hawai'i"))]})
+    k = feeds.parse_kalshi_event("NCAAMB", {"event_ticker": "KXNCAAMBGAME-26DEC22EWUWSU", "markets": [
+        {"ticker": "KXNCAAMBGAME-26DEC22EWUWSU-WSU", "yes_sub_title": "Washington St."},
+        {"ticker": "KXNCAAMBGAME-26DEC22EWUWSU-EWU", "yes_sub_title": "Eastern Washington"}]})
+    p = feeds.parse_poly_market("NCAAMB", {"slug": "cbb-ewash-wash-2026-12-22", "clobTokenIds": '["1","2"]',
+                                           "outcomes": '["Eastern Washington Eagles", "Washington State Cougars"]'})
+    assert k[0] == p[0] == list(e)[0]
+    assert team("NCAAMB", "Seattle") == team("NCAAMB", "Seattle Redhawks") == "Seattle U"
+    assert team("NCAAMB", "Nowhere Tech") is None
+    teams.learn(dict(location="Seattle", name="Others", displayName="Seattle Others"))
+    assert team("NCAAMB", "Seattle") is None                               # two schools, one name: don't guess
+
+
+def own(t, abid, bbid):
+    s = snap(t, .5, .5)
+    s["kalshi"] = {x: dict(bid=b, ask=round(b + .01, 2), bid_sz=500, ask_sz=500) for x, b in (("A", abid), ("B", bbid))}
+    return s
+
+
+@pytest.mark.parametrize("abid,bbid", [(.44, .44), (.55, .55)])            # YES+YES is cheap, then NO+NO is cheap
+@pytest.mark.parametrize("winner", ["A", "B"])
+def test_kalshi_only_arbitrage(abid, bbid, winner):
+    e = KalshiArb(CFG)
+    for t in (0, 2, 4, 7):
+        e.step(own(t, abid, bbid))
+    e.step(dict(t=99, game="G", result=winner))
+    tr = e.trades[0]
+    assert tr["entry"] == .90 and tr["qty"] == 111
+    assert tr["pnl"] == pytest.approx(111 * .10 - 2 * fee(111, .45))
+    assert e.cash["kalshi"] == pytest.approx(1000 + tr["pnl"])
+
+
+def test_kalshi_only_arbitrage_ignores_normal_prices():
+    e = KalshiArb(CFG)
+    for t in range(0, 20, 2):
+        e.step(own(t, .50, .49))
+    assert e.signals == 0 and e.gaps["before fees"] == 0

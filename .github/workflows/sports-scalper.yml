@@ -11,7 +11,7 @@ on:
   #   - cron: "5 0 * * *"
 permissions:
   contents: write
-concurrency: sports-scalper
+concurrency: sports-scalper-${{ github.ref }}
 jobs:
   paper:
     runs-on: ubuntu-latest

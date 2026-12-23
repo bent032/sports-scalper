@@ -2,8 +2,10 @@
   "leagues": [
     "NFL",
     "NBA",
-    "NHL"
+    "NHL",
+    "NCAAMB"
   ],
+  "use_polymarket_us": false,
   "poll_seconds": 2,
   "starting_balance": 1000,
   "stake_pct": 0.02,
