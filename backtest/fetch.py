@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import feeds
-from feeds import S, KALSHI, GAMMA, CLOB, ESPN, ESPN_PATH, ET
+from feeds import S, KALSHI, GAMMA, ESPN, ESPN_PATH, ET
 
 DAYS = int(os.environ.get("DAYS", 75))
 LEAGUES = ["NFL", "NBA", "NHL", "NCAAMB"]
@@ -34,7 +34,7 @@ def get(url, tries=6, **p):
             if r.status_code not in (429, 500, 502, 503, 504):
                 r.raise_for_status()
         except (OSError, ValueError) as e:
-            if getattr(getattr(e, "response", None), "status_code", 500) in (400, 404):
+            if getattr(getattr(e, "response", None), "status_code", 500) in (400, 403, 404, 410):
                 raise
         time.sleep(min(0.5 * 2 ** i, 6))
     raise RuntimeError(f"gave up on {url}")
@@ -115,12 +115,13 @@ def one(job):
         rows.append([(x["end_period_ts"] - start) // 60, f(b.get("close_dollars")), f(a.get("close_dollars")),
                      f(p.get("low_dollars")), f(p.get("high_dollars")), f(x.get("volume_fp")) or 0])
     ph = []
-    if tok:
+    if tok and time.time() - start < 15 * 86400:     # Polymarket only keeps 1-minute prices for a week or two
         try:
-            # rounded UP: a price is only used once the minute it appeared in is over
-            ph = [[-((start - h["t"]) // 60), h["p"]] for h in get(f"{CLOB}/prices-history", market=tok, startTs=lo, endTs=hi, fidelity=1)["history"]]
-        except Exception:
-            pass
+            d = get("https://data-api.polymarket.com/v2/prices-history", token_id=tok, start=lo, end=hi, bucket_seconds=60)["data"]
+            # A bucket's price is only known once that minute is over. This also drops the final 0/1 payout point.
+            ph = [[-((start - h["timestamp"] - 60) // 60), h["price"]] for h in d if h["resolution_seconds"] == 60]
+        except Exception as x:
+            seen[f"poly {type(x).__name__}"] += 1
     return dict(id=gid, lg=lg, start=start, win=k["win"], close=(k["close"] - start) // 60, rows=rows, poly=ph)
 
 
