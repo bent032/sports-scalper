@@ -41,6 +41,9 @@ worse price or sells back, whichever loses less. That loss is counted. Pairs sti
 
 A pair can fail to pay exactly $1 if the apps settle a postponed or tied game differently. Paper results ignore that.
 
+**GitHub limit:** Polymarket US blocks GitHub's servers, so on GitHub only the scalper trades. The arbitrage
+strategy sits out until the bot runs somewhere Polymarket US accepts.
+
 **Two Polymarkets:** polymarket.com (international) is only a price signal here, because US residents can't
 trade there. The arbitrage strategy uses the US app's own prices from gateway.polymarket.us.
 
