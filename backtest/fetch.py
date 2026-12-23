@@ -1,5 +1,6 @@
 """Download finished games: Kalshi 1-minute prices, start times from ESPN, Polymarket.com prices where available."""
-import gzip, json, os, sys, time
+import gzip, json, os, random, sys, threading, time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -9,12 +10,25 @@ from feeds import S, KALSHI, GAMMA, CLOB, ESPN, ESPN_PATH, ET
 DAYS = int(os.environ.get("DAYS", 75))
 LEAGUES = ["NFL", "NBA", "NHL", "NCAAMB"]
 OUT = "history.jsonl.gz"
+BUDGET = float(os.environ.get("BUDGET", 22)) * 60       # stop downloading after this long and use what we have
+seen, lock, slot = Counter(), threading.Lock(), {}
+
+
+def pace(url, per_second=9):
+    """Space requests out per site instead of hammering it and being told to wait."""
+    host = url.split("/")[2]
+    with lock:
+        at = max(time.time(), slot.get(host, 0))
+        slot[host] = at + 1 / per_second
+    time.sleep(max(0, at - time.time()))
 
 
 def get(url, tries=6, **p):
     for i in range(tries):
+        pace(url)
         try:
             r = S.get(url, params=p, timeout=30)
+            seen[f"{url.split('/')[2]} {r.status_code}"] += 1
             if r.status_code == 200:
                 return r.json()
             if r.status_code not in (429, 500, 502, 503, 504):
@@ -22,7 +36,7 @@ def get(url, tries=6, **p):
         except (OSError, ValueError) as e:
             if getattr(getattr(e, "response", None), "status_code", 500) in (400, 404):
                 raise
-        time.sleep(0.6 * 2 ** i)
+        time.sleep(min(0.5 * 2 ** i, 6))
     raise RuntimeError(f"gave up on {url}")
 
 
@@ -88,6 +102,8 @@ def f(x):
 
 def one(job):
     gid, lg, k, start, tok = job
+    if time.time() > one.stop:
+        return None
     lo, hi = start - 3600, min(k["close"], start + 5 * 3600)
     try:
         c = get(f"{KALSHI}/series/KX{lg}GAME/markets/{k['ticker']}/candlesticks", start_ts=lo, end_ts=hi, period_interval=1)["candlesticks"]
@@ -109,7 +125,7 @@ def one(job):
 
 
 if __name__ == "__main__":
-    pool, jobs = ThreadPoolExecutor(6), []
+    pool, jobs = ThreadPoolExecutor(10), []
     print("oldest data on the live endpoint:", get(f"{KALSHI}/historical/cutoff"))
     for lg in LEAGUES:
         e = espn(lg, pool)
@@ -121,12 +137,18 @@ if __name__ == "__main__":
         both = sorted(set(e) & set(k))
         print(f"{lg}: ESPN finished {len(e)}, Kalshi settled {n} (readable {len(k)}), matched {len(both)}, with Polymarket {sum(g in p for g in both)}", flush=True)
         jobs += [(g, lg, k[g], e[g], p[g][k[g]["a"]] if g in p else None) for g in both]
+    # Pro leagues first, random order inside each group, so running out of time doesn't favor any dates.
+    random.Random(1).shuffle(jobs)
+    jobs.sort(key=lambda j: j[1] == "NCAAMB")
+    one.stop, t0 = time.time() + BUDGET, time.time()
     ok = 0
     with gzip.open(OUT, "wt") as fh:
         for i, r in enumerate(pool.map(one, jobs)):
+            if i % 200 == 0:
+                print(f"{i}/{len(jobs)} after {time.time() - t0:.0f}s, saved {ok}", dict(seen), flush=True)
             if r and len(r["rows"]) > 30:
                 ok += 1
                 fh.write(json.dumps(r) + "\n")
                 if ok in (1, 400):
-                    print("sample", r["id"], r["close"], len(r["rows"]), r["rows"][60:64], "poly", len(r["poly"]), r["poly"][:3])
+                    print("sample", r["id"], r["close"], len(r["rows"]), r["rows"][60:64], "poly", len(r["poly"]), r["poly"][:3], flush=True)
     print("saved", ok, "of", len(jobs), "games,", os.path.getsize(OUT) // 1024, "KB")
