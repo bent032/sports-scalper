@@ -249,7 +249,7 @@ def test_full_run_on_fake_internet_then_replay_matches(tmp_path, monkeypatch, bu
 
 def test_no_code_can_place_an_order():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    src = "".join(open(os.path.join(root, f)).read() for f in ("bot.py", "feeds.py", "engine.py", "arbitrage.py"))
+    src = "".join(open(os.path.join(root, f)).read() for f in ("bot.py", "feeds.py", "engine.py", "arbitrage.py", "holds.py"))
     assert "/portfolio" not in src and "KALSHI-ACCESS" not in src
 
 
@@ -297,3 +297,39 @@ def test_kalshi_only_arbitrage_ignores_normal_prices():
     for t in range(0, 20, 2):
         e.step(own(t, .50, .49))
     assert e.signals == 0 and e.gaps["before fees"] == 0
+
+
+def late(t, bid, mins, game="NBA:d:A-B", **kw):
+    return {**snap(t, bid, .5, **kw), "game": game, "mins": mins}
+
+
+def test_late_favorite_rule_waits_buys_once_and_holds():
+    from holds import HoldRule
+    h = HoldRule("nba_81", CFG)
+    h.step(late(0, .85, 100))                                    # too early in the game
+    assert not h.pending
+    h.step(late(10, .85, 117)); h.step(late(12, .85, 117))
+    assert not h.pos                                             # order still delayed
+    h.step(late(14, .85, 117)); h.step(late(30, .30, 118)); h.step(late(40, .85, 119))
+    assert h.signals == 1 and h.pos["NBA:d:A-B"]["qty"] == int(50 / .86)      # held through the drop
+    h.step(dict(t=99, game="NBA:d:A-B", result="B"))
+    assert h.trades[0]["pnl"] == pytest.approx(-58 * .86 - fee(58, .86))
+    n = HoldRule("nba_81", CFG)
+    n.step(late(0, .85, 170, game="NHL:d:A-B"))
+    n.step(late(0, .96, 130)); n.step(late(2, .70, 130))
+    assert n.signals == 0                                        # wrong league, too expensive, too cheap
+
+
+def test_open_bets_are_carried_over_and_settled_once(tmp_path, monkeypatch, capsys):
+    import json
+    mk = lambda tk: dict(variant="nba_81", game="NBA:d:" + tk, team="A", opened=1, qty=58, entry=.86, fees=.49, ticker=tk)
+    (tmp_path / "open-1.json").write_text(json.dumps([mk("W"), mk("L"), mk("X")]))
+    res = {"W": "yes", "L": "no", "X": None}
+    monkeypatch.setattr(feeds, "kalshi_result", lambda tk: res[tk])
+    bot.settle(str(tmp_path))
+    assert [p["ticker"] for p in json.loads((tmp_path / "open-1.json").read_text())] == ["X"]
+    res["X"] = "yes"
+    bot.settle(str(tmp_path)); bot.settle(str(tmp_path))
+    rows = list(csv.DictReader(open(tmp_path / "trades-carried-1.csv")))
+    assert [float(r["exit"]) for r in rows] == [1, 0, 1] and not (tmp_path / "open-1.json").exists()
+    assert float(rows[0]["pnl"]) == pytest.approx(58 * .14 - .49)

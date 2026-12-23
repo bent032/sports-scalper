@@ -229,7 +229,8 @@ def parse_espn(league, d):
             continue
         st = ev["status"]
         out[game_id(league, et_date(ev["date"]), sc)] = dict(
-            state=st["type"]["state"], score=sc, period=st.get("period"), clock=st.get("displayClock"))
+            state=st["type"]["state"], score=sc, period=st.get("period"), clock=st.get("displayClock"),
+            start=datetime.fromisoformat(ev["date"].replace("Z", "+00:00")).timestamp())
     return out
 
 

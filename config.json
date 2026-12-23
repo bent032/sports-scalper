@@ -46,5 +46,19 @@
       "stop": 0.05,
       "max_hold_seconds": 180
     }
+  },
+  "hold_rules": {
+    "nba_81": {
+      "leagues": [
+        "NBA"
+      ]
+    },
+    "other_81": {
+      "leagues": [
+        "NFL",
+        "NHL",
+        "NCAAMB"
+      ]
+    }
   }
 }

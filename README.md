@@ -7,7 +7,14 @@ a real order.
 A second strategy, `kalshi_arb`, uses only Kalshi. Each game has two markets, one per team. When covering both
 teams costs less than $1 after fees, it buys both, because one of them has to pay $1.
 
-Every strategy gets its own pretend $1,000.
+`nba_81` buys an NBA team at 81-95c in the last stretch of a game and holds to the end, $50 a game. It was the best
+result out of 27 strategies in `backtest/`, which may be luck, so its settings are locked and only new games count.
+`other_81` is the same rule in the other leagues, for comparison. Bets still open when a run stops are settled later.
+
+It runs by itself every night at about 7 PM New York time, plus Friday to Sunday afternoons. To stop it, open the
+Actions tab, pick this workflow and choose **Disable workflow**.
+
+Every scalping and arbitrage strategy gets its own pretend $1,000.
 
 ## Set up on GitHub
 1. Make a new repo and upload everything in this folder, including the hidden `.github` folder.
@@ -26,6 +33,7 @@ if sportsbooks strongly disagree. Free keys run out quickly; live odds there ref
 | `python bot.py check` | Tests every feed and shows matched games |
 | `python bot.py run --minutes 180` | Paper trades and records every price |
 | `python bot.py replay` | Re-runs your current settings on recorded prices in `data/` |
+| `python bot.py settle --data results` | Finishes bets left open by an earlier run |
 | `python bot.py report --data results` | Adds up all runs |
 
 ## Rules (all in config.json)

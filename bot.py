@@ -1,15 +1,16 @@
-"""Paper-only sports scalper and arbitrage bot.  python bot.py check | run --minutes 60 | replay | report | simulate"""
+"""Paper-only sports scalper and arbitrage bot.  python bot.py check | run --minutes 60 | replay | report | settle | simulate"""
 import argparse, csv, glob, json, os, random, time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import feeds
 from arbitrage import ArbEngine, KalshiArb
 from engine import Engine, print_cards
+from holds import HoldRule, finished
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, "config.json")))
 PUS_LEAGUES = [x for x in CFG["leagues"] if x != "NCAAMB"] if CFG["use_polymarket_us"] else []
-NAMES = [*CFG["variants"], "kalshi_arb"] + (["two_app_arb"] if PUS_LEAGUES else [])
+NAMES = [*CFG["hold_rules"], *CFG["variants"], "kalshi_arb"] + (["two_app_arb"] if PUS_LEAGUES else [])
 FIELDS = "variant game team opened closed qty entry exit fees pnl expected_edge why".split()
 
 
@@ -67,7 +68,7 @@ def check():
 
 
 def engines(on_trade=None):
-    return [Engine(n, CFG, on_trade) for n in CFG["variants"]] + [KalshiArb(CFG, on_trade)] \
+    return [HoldRule(n, CFG, on_trade) for n in CFG["hold_rules"]] + [Engine(n, CFG, on_trade) for n in CFG["variants"]] + [KalshiArb(CFG, on_trade)] \
         + ([ArbEngine(CFG, on_trade)] if PUS_LEAGUES else [])
 
 
@@ -99,6 +100,11 @@ def run(minutes):
 
     es, last, done = engines(on_trade), {}, set()
     kal, pm, us, sc, bk = {}, {}, {}, {}, {}
+    for f in glob.glob("results/trades-*.csv") + glob.glob("results/open-*.json"):    # never bet the same game twice
+        for p in (csv.DictReader(open(f)) if f.endswith("csv") else json.load(open(f))):
+            for e in es:
+                if isinstance(e, HoldRule) and e.name == p["variant"]:
+                    e.done.add(p["game"])
     mult = {lg: attempt(f"{lg} fees", feeds.fee_multiplier, lg) for lg in CFG["leagues"]}
     mult = {lg: m if m is not None else 1.0 for lg, m in mult.items()}
     next_find = next_book = next_beat = 0
@@ -152,7 +158,8 @@ def run(minutes):
                                  kalshi={tm: kb.get(tk) for tm, tk in kal[g].items()},
                                  ref={tm: pb.get(tok) for tm, tok in pm.get(g, {}).items()}, pus=ub.get(g),
                                  books={x: p for x, p in b.items() if x != "t"} if b and now - b["t"] < 300 else None,
-                                 score=sc.get(g, {}).get("score"))
+                                 score=sc.get(g, {}).get("score"),
+                                 mins=round((now - sc[g]["start"]) / 60, 1) if g in sc else None)
                         rec.write(json.dumps(s) + "\n")
                         last[g] = {**s, "asked": last.get(g, {}).get("asked", 0)}
                         for e in es:
@@ -169,6 +176,10 @@ def run(minutes):
     finally:
         for e in es:
             e.finish(last)
+        carry = [{**p, "ticker": kal[p["game"]][p["team"]]} for e in es if isinstance(e, HoldRule) for p in e.pos.values()]
+        if carry:
+            json.dump(carry, open(f"data/open-{tag}.json", "w"), indent=1)
+            print(f"{len(carry)} bet(s) still open. They are settled at the next run.")
         rec.close()
         tf.close()
         pool.shutdown(wait=False)
@@ -213,6 +224,31 @@ def replay(folder):
             trades += e.trades
     print(f"Replayed {len(files)} recording(s)")
     print_cards(trades, names)
+
+
+def settle(folder):
+    """Finish bets that were still open when an earlier run stopped, using Kalshi's official result."""
+    for f in glob.glob(os.path.join(folder, "**", "open-*.json"), recursive=True):
+        left, new = [], []
+        for p in json.load(open(f)):
+            r = attempt(f"result {p['ticker']}", feeds.kalshi_result, p["ticker"])
+            if r in ("yes", "no"):
+                new.append(finished(p, time.time(), r == "yes"))
+            else:
+                left.append(p)
+        if new:
+            out = f.replace("open-", "trades-carried-").replace(".json", ".csv")
+            fresh = not os.path.exists(out)
+            with open(out, "a", newline="") as fh:
+                w = csv.DictWriter(fh, FIELDS)
+                if fresh:
+                    w.writeheader()
+                w.writerows(new)
+        if left:
+            json.dump(left, open(f, "w"), indent=1)
+        else:
+            os.remove(f)
+        print(f"{os.path.basename(f)}: settled {len(new)}, still open {len(left)}")
 
 
 def report(folder):
@@ -267,10 +303,10 @@ def simulate(games=60):
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser(description=__doc__)
-    a.add_argument("cmd", choices=["check", "run", "replay", "report", "simulate"])
+    a.add_argument("cmd", choices=["check", "run", "replay", "report", "settle", "simulate"])
     a.add_argument("--minutes", type=float, default=60)
     a.add_argument("--data", default="data")
     o = a.parse_args()
     code = {"check": check, "run": lambda: run(o.minutes), "replay": lambda: replay(o.data),
-            "report": lambda: report(o.data), "simulate": simulate}[o.cmd]()
+            "report": lambda: report(o.data), "settle": lambda: settle(o.data), "simulate": simulate}[o.cmd]()
     raise SystemExit(code or 0)

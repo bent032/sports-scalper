@@ -154,8 +154,9 @@ def score_card(trades, name):
     v, rnd = list(by.values()), random.Random(1)
     boots = sorted(sum(rnd.choices(v, k=len(v))) / len(v) for _ in range(2000))
     lo, hi = boots[50], boots[1949]
-    if len(ts) < 100 or len(v) < 30:
-        verdict = f"TOO EARLY ({len(ts)}/100 trades, {len(v)}/30 games)"
+    need = 300 if name.endswith("_81") else 100      # hold-to-the-end results swing a lot more
+    if len(ts) < need or len(v) < 30:
+        verdict = f"TOO EARLY ({len(ts)}/{need} trades, {len(v)}/30 games)"
     else:
         verdict = "PROMISING" if lo > 0 else "LOSING" if hi < 0 else "NO CLEAR EDGE"
     return dict(variant=name, trades=len(ts), games=len(v), win_rate=sum(t["pnl"] > 0 for t in ts) / len(ts),
