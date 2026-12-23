@@ -1,11 +1,11 @@
 # Sports scalper and arbitrage bot (paper only)
 
-Watches live NFL, NBA and NHL games. When Polymarket's price jumps and Kalshi hasn't caught up yet, it
+Watches live NFL, NBA, NHL and men's college basketball games. When Polymarket's price jumps and Kalshi hasn't caught up yet, it
 "buys" on Kalshi with fake money and "sells" once the gap closes. It has no login and no code that can place
 a real order.
 
-A second strategy, `arbitrage`, uses **both apps**: it buys one team on Kalshi and the other team on
-Polymarket US when the pair costs less than $1 after fees. One of the two has to win and pay $1.
+A second strategy, `kalshi_arb`, uses only Kalshi. Each game has two markets, one per team. When covering both
+teams costs less than $1 after fees, it buys both, because one of them has to pay $1.
 
 Every strategy gets its own pretend $1,000.
 
@@ -35,17 +35,17 @@ if sportsbooks strongly disagree. Free keys run out quickly; live odds there ref
 - **Sell** when the gap closes, Polymarket falls 5c below the buy price, or after 3 minutes.
 - **Size** 2% of the balance. New buys stop after a 15% loss in a run.
 
-**Arbitrage:** $500 on each app, $100 per trade (about $50 a side), up to 3 per game. It needs at least 1c profit per
-pair after both fees, and a gap that has lasted 4 seconds. If only one side fills, it buys the other side at the
-worse price or sells back, whichever loses less. That loss is counted. Pairs still open when a run ends are counted at $1.
+**Kalshi arbitrage:** $100 per trade, up to 3 per game. It needs at least 1c profit per pair after both fees, and
+a gap that has lasted 4 seconds. If only one side fills, it buys the other side at the worse price or sells back,
+whichever loses less. That loss is counted. Pairs still open when a run ends are counted at $1.
 
-A pair can fail to pay exactly $1 if the apps settle a postponed or tied game differently. Paper results ignore that.
+**Two-app arbitrage (off):** `two_app_arb` buys one team on Kalshi and the other on Polymarket US, with $500 on each
+app. Polymarket US blocks GitHub's servers, so it is switched off. Set `use_polymarket_us` to true in config.json to
+try it from another computer. A pair can pay less than $1 if the apps settle a postponed game differently.
 
-**GitHub limit:** Polymarket US blocks GitHub's servers, so on GitHub only the scalper trades. The arbitrage
-strategy sits out until the bot runs somewhere Polymarket US accepts.
+**Two Polymarkets:** polymarket.com (international) is only a price signal here, because US residents can't trade there.
 
-**Two Polymarkets:** polymarket.com (international) is only a price signal here, because US residents can't
-trade there. The arbitrage strategy uses the US app's own prices from gateway.polymarket.us.
+**College games:** names differ between sites, so the bot learns them from ESPN and skips any it can't match for sure.
 
 Three scalper versions run side by side: `standard`, `picky` (needs bigger gaps) and `gap_only` (buys any gap, no
 "who moved first" check; it is there for comparison).

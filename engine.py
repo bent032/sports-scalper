@@ -163,11 +163,11 @@ def score_card(trades, name):
 
 
 def print_cards(trades, names):
-    print(f"\n{'version':<10}{'trades':>7}{'games':>7}{'wins':>7}{'profit':>10}{'fees':>9}   95% range per game    verdict")
+    print(f"\n{'version':<12}{'trades':>7}{'games':>7}{'wins':>7}{'profit':>10}{'fees':>9}   95% range per game    verdict")
     for n in names:
         r = score_card(trades, n)
         if not r["trades"]:
-            print(f"{n:<10}{0:>7}   no trades")
+            print(f"{n:<12}{0:>7}   no trades")
             continue
-        print(f"{n:<10}{r['trades']:>7}{r['games']:>7}{r['win_rate']:>7.0%}{r['pnl']:>+10.2f}{r['fees']:>9.2f}"
+        print(f"{n:<12}{r['trades']:>7}{r['games']:>7}{r['win_rate']:>7.0%}{r['pnl']:>+10.2f}{r['fees']:>9.2f}"
               f"   {r['lo']:>+7.2f} to {r['hi']:>+7.2f}    {r['verdict']}")
