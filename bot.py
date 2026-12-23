@@ -27,7 +27,9 @@ def check():
     ok &= pm is not None
     pm = pm or {}
     us = attempt("Polymarket US", feeds.pus_games, CFG["leagues"])
-    ok &= us is not None
+    if us is None:
+        print("  ! Arbitrage will sit out this run. The scalper doesn't need Polymarket US.")
+        print("    reason given:", attempt("asking why", feeds.pus_refusal))
     us = us or {}
     with ThreadPoolExecutor(8) as pool:
         for lg in CFG["leagues"]:
@@ -37,23 +39,23 @@ def check():
             ok &= None not in (k, sc, mult)
             games, bad = k or ({}, [])
             sc = sc or {}
-            both = [g for g in games if g in pm and g in us]
+            both = [g for g in games if g in pm]
             total += len(both)
             print(f"\n{lg}: Kalshi {len(games)} games | Polymarket {sum(g.startswith(lg) for g in pm)} | "
-                  f"Polymarket US {sum(g.startswith(lg) for g in us)} | matched on all 3: {len(both)} | ESPN today {len(sc)} ({sum(x['state'] == 'in' for x in sc.values())} live) | fee x{mult}")
+                  f"Polymarket US {sum(g.startswith(lg) for g in us)} | matched: {len(both)} (all 3 apps: {sum(g in us for g in both)}) | ESPN today {len(sc)} ({sum(x['state'] == 'in' for x in sc.values())} live) | fee x{mult}")
             if bad:
                 print("  could not read these Kalshi events:", bad[:5])
             for g in [g for g in both if g in sc][:4] or both[:2]:
                 kb = attempt("order book", feeds.kalshi_books, games[g].values(), pool) or {}
                 pb = attempt("Polymarket book", feeds.poly_books, list(pm[g].values())) or {}
-                ub = feeds.pus_books({g: us[g]}, pool)[g] or {}
+                ub = (feeds.pus_books({g: us[g]}, pool)[g] if g in us else None) or {}
                 print(" ", g, sc.get(g, {}).get("state", ""))
                 for tm, tk in games[g].items():
                     print(f"    {tm:<15} Kalshi {kb.get(tk)}   Polymarket.com {pb.get(pm[g][tm])}   Polymarket US {ub.get(tm)}")
     print("\nSportsbook key:", "set" if os.environ.get("ODDS_API_KEY") else "not set (optional)")
     if ok and not total:
         ok = False
-        print("  ! Every feed answered, but no game matched on all three platforms")
+        print("  ! Every feed answered, but no game matched between Kalshi and Polymarket.com")
     print("CHECK", "PASSED" if ok else "FAILED: see the ! lines above")
     return 0 if ok else 1
 

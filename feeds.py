@@ -176,6 +176,12 @@ def pus_games(leagues):
     return out
 
 
+def pus_refusal():
+    r = S.get(f"{PUS}/v2/leagues/nba/events", params=dict(limit=1), timeout=20)
+    text = re.sub(r"\s+", " ", re.sub(r"<(script|style).*?</\1>|<[^>]+>", " ", r.text, flags=re.S)).strip()
+    return f"HTTP {r.status_code}, server={r.headers.get('server')}, cf-mitigated={r.headers.get('cf-mitigated')}: {text[:500]}"
+
+
 def parse_pus_book(d, m):
     d = d.get("marketData") or {}
     side = lambda key: [(float(x["px"]["value"]), float(x["qty"])) for x in d.get(key) or [] if float(x["qty"]) > 0]
