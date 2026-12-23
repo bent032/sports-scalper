@@ -1,0 +1,249 @@
+import csv, glob, os, sys
+import pytest
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import bot, feeds
+from arbitrage import ArbEngine, pus_fee
+from engine import Engine, fee
+from teams import team
+
+CFG = bot.CFG
+
+
+def snap(t, bid, ref, sz=500, **kw):
+    ask = round(bid + 0.01, 2)
+    return dict(t=t, game="G", live=True, mult=1.0, kalshi={
+        "A": dict(bid=bid, ask=ask, bid_sz=sz, ask_sz=sz),
+        "B": dict(bid=round(1 - ask, 2), ask=round(1 - bid, 2), bid_sz=sz, ask_sz=sz)},
+        ref={"A": dict(mid=ref, spread=.01), "B": dict(mid=round(1 - ref, 4), spread=.01)}, **kw)
+
+
+def test_fee_matches_kalshi_schedule():
+    assert fee(100, .50) == 1.75
+    assert fee(100, .99) == 0.07
+    assert fee(1, .50) == 0.02
+
+
+def test_team_names_line_up():
+    assert team("NBA", "BOS") == team("NBA", "Boston Celtics") == team("NBA", "Celtics") == "Celtics"
+    assert team("NBA", "Portland Trail Blazers") == "Trail Blazers"
+    assert team("NFL", "LV") == "Raiders" and team("NHL", "LA") == "Kings" and team("NBA", "SAC") == "Kings"
+    assert team("NBA", "Harvard") is None
+    from teams import NAMES
+    assert [len(NAMES[x]) for x in ("NBA", "NFL", "NHL")] == [30, 32, 32]
+
+
+def test_all_platforms_give_same_game_id():
+    want = "NBA:2026-12-22:Celtics-Lakers"
+    k = feeds.parse_kalshi_event("NBA", {"event_ticker": "KXNBAGAME-26DEC22LALBOS", "markets": [
+        {"ticker": "KXNBAGAME-26DEC22LALBOS-BOS"}, {"ticker": "KXNBAGAME-26DEC22LALBOS-LAL"}]})
+    p = feeds.parse_poly_market("NBA", {"slug": "nba-lal-bos-2026-12-22", "outcomes": '["Lakers","Celtics"]', "clobTokenIds": '["1","2"]'})
+    assert feeds.parse_poly_market("NBA", {"slug": "nba-lal-bos-2026-12-22-1h-moneyline", "outcomes": '["Lakers","Celtics"]',
+                                           "clobTokenIds": '["8","9"]'}) is None      # first half only, not the game
+    assert feeds.parse_poly_market("NFL", {"slug": "will-the-rams-win", "outcomes": '["Yes","No"]', "clobTokenIds": '["8","9"]'}) is None
+    assert feeds.parse_poly_market("NHL", {"slug": "nhl-utah-min-2026-11-25", "outcomes": '["Utah","Wild"]',
+                                           "clobTokenIds": '["8","9"]'})[0] == "NHL:2026-11-25:Mammoth-Wild"
+    e = feeds.parse_espn("NBA", ESPN)
+    o = feeds.parse_odds("NBA", [{"home_team": "Boston Celtics", "away_team": "Los Angeles Lakers",
+        "commence_time": "2026-12-23T00:30:00Z", "bookmakers": [{"key": "x", "markets": [{"key": "h2h", "outcomes": [
+            {"name": "Boston Celtics", "price": 1.5}, {"name": "Los Angeles Lakers", "price": 2.5}]}]}]}], 0)
+    assert k[0] == p[0] == want and list(e) == [want] and list(o) == [want]
+    assert p[1] == {"Lakers": "1", "Celtics": "2"}
+    assert o[want]["Celtics"] == pytest.approx(.625)       # bookmaker margin removed
+
+
+def test_kalshi_book_any_level_order():
+    b = {"yes_dollars": [["0.4000", "10"], ["0.5500", "20"]], "no_dollars": [["0.4300", "30"], ["0.1000", "5"]]}
+    assert feeds.parse_kalshi_book(b) == dict(bid=.55, bid_sz=20, ask=.57, ask_sz=30)
+    assert feeds.parse_kalshi_book({"yes_dollars": [], "no_dollars": []}) is None
+
+
+def play(snaps, name="standard"):
+    e = Engine(name, CFG)
+    for s in snaps:
+        e.step(s)
+    return e
+
+
+JUMP = [snap(0, .50, .505), snap(2, .50, .505), snap(4, .50, .62)]
+
+
+def test_buys_only_after_delay_then_sells_when_gap_closes():
+    e = play(JUMP + [snap(6, .50, .62)])
+    assert not e.pos                                       # 2s later: order still delayed
+    e = play(JUMP + [snap(7, .50, .62), snap(9, .62, .62), snap(12, .62, .62)])
+    t = e.trades[0]
+    q = t["qty"]
+    assert (t["entry"], t["exit"], t["why"]) == (.51, .62, "gap closed")
+    assert t["pnl"] == pytest.approx(q * .11 - fee(q, .51) - fee(q, .62))
+    assert e.cash == pytest.approx(1000 + t["pnl"])
+
+
+def test_missed_when_price_moves_during_delay():
+    e = play(JUMP + [snap(7, .60, .62)])
+    assert e.missed == 1 and not e.pos and e.cash == 1000
+
+
+def test_no_trade_when_kalshi_moved_first():
+    # Kalshi drops, Polymarket hasn't noticed: looks like a bargain, is a trap
+    snaps = [snap(0, .60, .605), snap(2, .60, .605), snap(4, .45, .605)]
+    assert play(snaps).signals == 0
+    assert play(snaps, "gap_only").signals == 1
+
+
+def test_no_trade_when_fees_eat_the_gap_or_not_live():
+    assert play([snap(0, .50, .505), snap(2, .50, .54)]).signals == 0
+    assert play([{**s, "live": False} for s in JUMP]).signals == 0
+
+
+def test_stop_time_limit_settlement_and_partial_fill():
+    held = JUMP + [snap(7, .50, .62)]
+    assert play(held + [snap(9, .40, .42), snap(12, .40, .42)]).trades[0]["why"] == "stop"
+    assert play(held + [snap(190, .50, .62), snap(193, .50, .62)]).trades[0]["why"] == "time limit"
+    for win, px in (("A", 1.0), ("B", 0.0)):
+        e = play(held + [dict(t=99, game="G", result=win)])
+        assert e.trades[0]["exit"] == px and e.cash == pytest.approx(1000 + e.trades[0]["pnl"])
+    e = play(held + [snap(9, .62, .62, sz=10), snap(12, .62, .62, sz=10)])
+    assert e.trades[0]["qty"] == 10 and e.pos["G"]["qty"] == int(20 / .51) - 10
+
+
+def test_daily_loss_halt():
+    e = Engine("standard", CFG)
+    e.trades = [dict(pnl=-151)]
+    for s in JUMP:
+        e.step(s)
+    assert e.halted and e.signals == 0
+
+
+def pus_raw(bid, ask, state="MARKET_STATE_OPEN", qty="500.0000"):
+    lv = lambda p: [{"px": {"value": str(p), "currency": "USD"}, "qty": qty}]
+    return {"marketData": {"state": state, "bids": lv(bid), "offers": lv(ask)}}
+
+
+# Same shape as the real nba-det-okc-2026-12-22 listing
+PUS_EVENT = {"slug": "nba-lal-bos-2026-12-22", "markets": [
+    {"slug": "asc-nba-lal-bos-2026-12-22-pos-3pt5", "marketSides": []},
+    {"slug": "aec-nba-lal-bos-2026-12-22", "marketSides": [
+        {"description": "Celtics", "long": True}, {"description": "Lakers", "long": False}]}]}
+
+
+def test_polymarket_us_prices_go_to_the_right_team():
+    gid, m = feeds.parse_pus_event("NBA", PUS_EVENT)
+    assert gid == "NBA:2026-12-22:Celtics-Lakers"
+    b = feeds.parse_pus_book(pus_raw("0.4600", "0.4700"), m)
+    assert (b["Celtics"]["bid"], b["Celtics"]["ask"]) == (.46, .47)
+    assert (b["Lakers"]["bid"], b["Lakers"]["ask"]) == (.53, .54)      # real listing quoted Thunder at 0.54
+    assert feeds.parse_pus_book(pus_raw(".46", ".47", "MARKET_STATE_SUSPENDED"), m) is None
+
+
+def both(t, kbid, ubid, **kw):
+    """Kalshi and Polymarket US prices for team A; team B is the mirror image."""
+    s = snap(t, kbid, .5, **kw)
+    return {**s, "pus": snap(t, ubid, .5)["kalshi"]}
+
+
+# Kalshi: A costs 51c. Polymarket US: A bid 62c, so B costs 38c. Pair costs 89c.
+GAP = [both(0, .50, .62), both(2, .50, .62), both(4, .50, .62)]
+
+
+def arb(snaps):
+    e = ArbEngine(CFG)
+    for s in snaps:
+        e.step(s)
+    return e
+
+
+@pytest.mark.parametrize("winner", ["A", "B"])
+def test_arbitrage_makes_the_same_money_whoever_wins(winner):
+    e = arb(GAP + [both(7, .50, .62), dict(t=999, game="G", result=winner)])
+    tr, q = e.trades[0], int(100 / .89)
+    want = q * .11 - fee(q, .51) - pus_fee(q, .38, .0695)
+    assert tr["qty"] == q and tr["pnl"] == pytest.approx(want) and want > 0
+    assert sum(e.cash.values()) == pytest.approx(1000 + want)
+
+
+def test_arbitrage_ignores_flash_gaps_and_gaps_eaten_by_fees():
+    assert arb(GAP[:2] + [both(4, .62, .62)]).signals == 0
+    e = arb([both(t, .50, .52) for t in range(0, 20, 2)])               # pair costs 99c: fees are about 3.5c
+    assert e.signals == 0 and e.gaps == {"before fees": 1, "after fees": 0}
+
+
+def test_arbitrage_one_side_missed_costs_money_and_books_balance():
+    e = arb(GAP + [both(7, .61, .62)])                                    # Kalshi jumped away during the delay
+    assert e.broken == 1
+    e.finish({"G": dict(t=9)})
+    assert e.trades[0]["pnl"] < 0
+    e = arb(GAP + [both(7, .61, .62), dict(t=9, game="G", result="A")])
+    assert sum(e.cash.values()) == pytest.approx(1000 + e.trades[0]["pnl"])
+    assert arb(GAP + [both(7, .61, .50)]).missed == 1                     # both prices gone: no harm
+
+
+ESPN = {"events": [{"date": "2026-12-23T00:30Z", "status": {"type": {"state": "in"}}, "competitions": [{"competitors": [
+    {"team": {"displayName": "Boston Celtics"}, "score": "50"}, {"team": {"displayName": "Los Angeles Lakers"}, "score": "48"}]}]}]}
+
+
+@pytest.mark.parametrize("bulk", [True, False])
+def test_full_run_on_fake_internet_then_replay_matches(tmp_path, monkeypatch, bulk):
+    """Runs the real loop against fake feeds: Polymarket jumps, Kalshi follows later. Replay must agree."""
+    import requests
+    monkeypatch.chdir(tmp_path)
+    clock = {"t": 1_800_000_000.0}
+    monkeypatch.setattr(bot.time, "time", lambda: clock["t"])
+    monkeypatch.setattr(bot.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + max(s, .1)))
+    monkeypatch.setattr(feeds, "_bulk_ok", True)
+    since = lambda: clock["t"] - 1_800_000_000
+
+    def book(tk):
+        p = .50 if since() < 40 else .62
+        p = p if tk.endswith("BOS") else round(.99 - p, 2)
+        return {"yes_dollars": [[str(p), "500"]], "no_dollars": [[str(round(.99 - p, 2)), "500"]]}
+
+    def get(url, **q):
+        if "gamma" in url:
+            return [{"slug": "nba-lal-bos-2026-12-22", "outcomes": '["Lakers","Celtics"]', "clobTokenIds": '["1","2"]'}]
+        if "gateway.polymarket.us" in url:
+            b = .50 if since() < 20 else .62
+            return pus_raw(b, round(b + .01, 2))
+        if "espn" in url:
+            return ESPN if "nba" in url else {"events": []}
+        if "/series/" in url:
+            return {"series": {"fee_multiplier": 1}}
+        if url.endswith("/events"):
+            ev = "KXNBAGAME-26DEC22LALBOS"
+            return {"events": [{"event_ticker": ev, "markets": [{"ticker": ev + "-BOS"}, {"ticker": ev + "-LAL"}]}]
+                    if q["series_ticker"] == "KXNBAGAME" else [], "cursor": ""}
+        if url.endswith("/orderbooks"):
+            if not bulk:
+                r = requests.Response()
+                r.status_code = 401
+                raise requests.HTTPError(response=r)
+            return {"orderbooks": [{"ticker": t, "orderbook_fp": book(t)} for t in q["tickers"]]}
+        return {"orderbook_fp": book(url.split("/")[-2])}
+
+    class Post:
+        raise_for_status = staticmethod(lambda: None)
+
+        @staticmethod
+        def json():
+            p = .505 if since() < 20 else .625
+            mk = lambda i, m: {"asset_id": i, "bids": [{"price": str(m - .005), "size": "9"}], "asks": [{"price": str(m + .005), "size": "9"}]}
+            return [mk("2", p), mk("1", 1 - p)]
+    monkeypatch.setattr(feeds, "get", get)
+    class Events:
+        raise_for_status = staticmethod(lambda: None)
+        json = staticmethod(lambda: {"events": [PUS_EVENT]})
+    monkeypatch.setattr(feeds.S, "get", lambda *a, **k: Events)
+    monkeypatch.setattr(feeds.S, "post", lambda *a, **k: Post)
+    bot.run(2)
+    live = list(csv.DictReader(open(glob.glob("data/trades-*.csv")[0])))
+    assert {t["variant"] for t in live} == set(bot.NAMES)
+    assert all(float(t["pnl"]) > 0 and t["why"] in ("gap closed", "both sides locked") for t in live)
+    seen = []
+    monkeypatch.setattr(bot, "print_cards", lambda tr, n: seen.extend(tr))
+    bot.replay("data")
+    assert sorted((t["variant"], round(t["pnl"], 4)) for t in seen) == sorted((t["variant"], float(t["pnl"])) for t in live)
+
+
+def test_no_code_can_place_an_order():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    src = "".join(open(os.path.join(root, f)).read() for f in ("bot.py", "feeds.py", "engine.py", "arbitrage.py"))
+    assert "/portfolio" not in src and "KALSHI-ACCESS" not in src

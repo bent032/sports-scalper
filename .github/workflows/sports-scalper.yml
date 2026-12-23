@@ -1,0 +1,40 @@
+name: Sports scalper (paper only)
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: How long to run (run it while games are on; max 330)
+        default: "60"
+  # To run by itself every night at 7:05pm New York winter time, remove the # signs below.
+  # Private repos have a monthly limit on free Actions minutes, so watch usage.
+  # schedule:
+  #   - cron: "5 0 * * *"
+permissions:
+  contents: write
+concurrency: sports-scalper
+jobs:
+  paper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q
+      - run: python bot.py check
+      - name: Paper trade
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          MINUTES: ${{ inputs.minutes || '270' }}
+        run: python -u bot.py run --minutes "$MINUTES"
+      - name: Save results and show the running total
+        if: always()
+        run: |
+          mkdir -p results && cp data/trades-*.csv results/ 2>/dev/null || exit 0
+          { echo '```'; python bot.py report --data results; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          git config user.name "sports-scalper" && git config user.email "actions@users.noreply.github.com"
+          git add results && (git diff --cached --quiet || (git commit -m "Paper results" && git pull --rebase && git push))
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "prices-${{ github.run_id }}", path: data/, if-no-files-found: ignore}

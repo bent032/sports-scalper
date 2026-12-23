@@ -1,0 +1,48 @@
+{
+  "leagues": [
+    "NFL",
+    "NBA",
+    "NHL"
+  ],
+  "poll_seconds": 2,
+  "starting_balance": 1000,
+  "stake_pct": 0.02,
+  "daily_loss_halt_pct": 0.15,
+  "fill_delay_seconds": 3,
+  "price_min": 0.1,
+  "price_max": 0.9,
+  "max_kalshi_spread": 0.04,
+  "max_ref_spread": 0.04,
+  "max_book_disagreement": 0.08,
+  "lookback_seconds": 45,
+  "cooldown_seconds": 60,
+  "sportsbook_poll_seconds": 120,
+  "arbitrage": {
+    "stake_pct": 0.1,
+    "min_edge": 0.01,
+    "max_per_game": 3,
+    "min_gap_age_seconds": 4,
+    "cooldown_seconds": 30,
+    "polymarket_us_fee": 0.0695
+  },
+  "variants": {
+    "standard": {
+      "min_edge": 0.01,
+      "min_ref_move": 0.03,
+      "stop": 0.05,
+      "max_hold_seconds": 180
+    },
+    "picky": {
+      "min_edge": 0.03,
+      "min_ref_move": 0.05,
+      "stop": 0.05,
+      "max_hold_seconds": 180
+    },
+    "gap_only": {
+      "min_edge": 0.01,
+      "min_ref_move": 0.0,
+      "stop": 0.05,
+      "max_hold_seconds": 180
+    }
+  }
+}
