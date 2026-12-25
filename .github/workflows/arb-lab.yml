@@ -1,0 +1,17 @@
+name: Test arbitrage fixes on recorded prices
+on:
+  workflow_dispatch:
+permissions: {contents: read, actions: read}
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get every saved recording
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          mkdir recordings
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired|not) | select(.name|startswith("prices-")) | "\(.workflow_run.id) \(.name)"' |
+          while read -r run name; do gh run download "$run" -n "$name" -D "recordings/$name" || true; done
+      - run: python3 backtest/arb_lab.py | tee out.txt
+      - run: (echo '```'; cat out.txt; echo '```') >> "$GITHUB_STEP_SUMMARY"

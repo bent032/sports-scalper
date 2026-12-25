@@ -25,7 +25,10 @@
     "max_per_game": 3,
     "min_gap_age_seconds": 4,
     "cooldown_seconds": 30,
-    "polymarket_us_fee": 0.0695
+    "polymarket_us_fee": 0.0695,
+    "size_share": 1.0,
+    "max_slip": 0.0,
+    "one_at_a_time": false
   },
   "variants": {
     "standard": {
