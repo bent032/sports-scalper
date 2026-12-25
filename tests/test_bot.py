@@ -1,4 +1,5 @@
 import csv, glob, os, sys
+from datetime import datetime, timezone
 import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import bot, feeds
@@ -135,10 +136,10 @@ def test_polymarket_us_prices_go_to_the_right_team():
     assert feeds.parse_pus_book(pus_raw(".46", ".47", "MARKET_STATE_SUSPENDED"), m) is None
 
 
-def both(t, kbid, ubid, **kw):
+def both(t, kbid, ubid, age=0, **kw):
     """Kalshi and Polymarket US prices for team A; team B is the mirror image."""
     s = snap(t, kbid, .5, **kw)
-    return {**s, "pus": snap(t, ubid, .5)["kalshi"]}
+    return {**s, "pus": snap(t, ubid, .5)["kalshi"], "pus_age": age}
 
 
 # Kalshi: A costs 51c. Polymarket US: A bid 62c, so B costs 38c. Pair costs 89c.
@@ -203,7 +204,9 @@ def test_full_run_on_fake_internet_then_replay_matches(tmp_path, monkeypatch, bu
             return [{"slug": "nba-lal-bos-2026-12-22", "outcomes": '["Lakers","Celtics"]', "clobTokenIds": '["1","2"]'}]
         if "gateway.polymarket.us" in url:
             b = .50 if since() < 20 else .62
-            return pus_raw(b, round(b + .01, 2))
+            raw = pus_raw(b, round(b + .01, 2))
+            raw["marketData"]["transactTime"] = datetime.fromtimestamp(clock["t"], timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.123456789Z")
+            return raw
         if "espn" in url:
             return ESPN if "nba" in url else {"events": []}
         if "/series/" in url:
@@ -343,3 +346,24 @@ def test_automatic_runs_only_cover_game_hours():
     assert at(23, 15, 0) == 0 and at(23, 19, 23) == 327 and at(23, 18, 40) == 330
     assert at(25, 12, 23) == 330 and at(25, 9, 0) == 0          # Friday afternoon counts, morning doesn't
     assert at(24, 0, 20) == 30 and at(24, 0, 46) == 0 and at(24, 5, 0) == 0
+
+
+def test_old_polymarket_us_copies_are_never_used():
+    stale = [both(t, .50, .62, age=18) for t in range(0, 40, 2)]                      # a 12c "gap" against an old copy
+    e = arb(stale)
+    assert e.signals == 0 and e.gaps["before fees"] == 0 and e.quotes == {"fresh": 0, "old": 20}
+    # Order sent on a fresh price, then only old copies: wait for a fresh one before deciding what filled
+    e = arb(GAP + [both(7, .50, .62, age=9), both(9, .50, .62, age=11)])
+    assert e.pending and not e.pos
+    e.step(both(12, .50, .50, age=1))                                                  # it had already moved
+    assert e.broken == 1
+    e = arb(GAP + [both(t, .50, .62, age=20) for t in range(7, 40, 2)])                # never fresh again: assume the worst
+    assert e.broken == 1 and e.trades[0]["pnl"] < 0
+
+
+def test_polymarket_us_timestamp():
+    raw = pus_raw(".4", ".5")
+    assert feeds.pus_time(raw) is None
+    raw["marketData"]["transactTime"] = "2026-12-23T11:52:35.166826008Z"
+    assert feeds.pus_time(raw) == pytest.approx(datetime(2026, 12, 23, 11, 52, 35, 166826, tzinfo=timezone.utc).timestamp())
+    assert bot.pus_age(({}, 100.0), 107.2) == 7.2 and bot.pus_age(None, 5) is None

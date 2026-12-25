@@ -1,5 +1,6 @@
 """Read-only public data. Nothing in this file (or project) can log in or place an order."""
 import json, os, re, statistics, time
+from collections import Counter
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import requests
@@ -206,13 +207,35 @@ def parse_pus_book(d, m):
             m["short"]: dict(bid=round(1 - a, 4), bid_sz=qs, ask=round(1 - b, 4), ask_sz=bs)}
 
 
+PUS_LOG, _pus_wait = Counter(), 0
+
+
+def pus_time(d):
+    """When this copy of the order book was made (seconds), or None."""
+    x = (d.get("marketData") or {}).get("transactTime")
+    return datetime.fromisoformat(re.sub(r"(\.\d{6})\d*", r"\1", x).replace("Z", "+00:00")).timestamp() if x else None
+
+
 def pus_books(markets, pool):
-    """{game: market} -> {game: {team: prices}}. One bad game doesn't spoil the others."""
+    """{game: market} -> {game: (prices per team, time of those prices)}. One bad game doesn't spoil the others."""
+    global _pus_wait
+    if time.time() < _pus_wait:                    # they asked us to slow down
+        return {}
+
     def one(x):
+        global _pus_wait
         try:
-            return x[0], parse_pus_book(get(f"{PUS}/v1/markets/{x[1]['slug']}/book"), x[1])
-        except (requests.RequestException, KeyError, ValueError):
-            return x[0], None
+            d = get(f"{PUS}/v1/markets/{x[1]['slug']}/book")
+            b = parse_pus_book(d, x[1])
+            PUS_LOG["ok" if b else d.get("marketData", {}).get("state", "empty")] += 1
+            return x[0], b and (b, pus_time(d))
+        except requests.HTTPError as e:
+            PUS_LOG[f"HTTP {e.response.status_code}"] += 1
+            if e.response.status_code in (403, 429):
+                _pus_wait = time.time() + 15
+        except (requests.RequestException, KeyError, ValueError) as e:
+            PUS_LOG[type(e).__name__] += 1
+        return x[0], None
     return dict(pool.map(one, markets.items()))
 
 

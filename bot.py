@@ -55,16 +55,20 @@ def check():
             for g in [g for g in both if g in sc][:4] or both[:2]:
                 kb = attempt("order book", feeds.kalshi_books, games[g].values(), pool) or {}
                 pb = attempt("Polymarket book", feeds.poly_books, list(pm[g].values())) or {}
-                ub = (feeds.pus_books({g: us[g]}, pool)[g] if g in us else None) or {}
+                ub = (feeds.pus_books({g: us[g]}, pool).get(g) if g in us else None) or ({}, None)
                 print(" ", g, sc.get(g, {}).get("state", ""))
                 for tm, tk in games[g].items():
-                    print(f"    {tm:<15} Kalshi {kb.get(tk)}   Polymarket.com {pb.get(pm[g][tm])}" + (f"   Polymarket US {ub.get(tm)}" if PUS_LEAGUES else ""))
+                    print(f"    {tm:<15} Kalshi {kb.get(tk)}   Polymarket.com {pb.get(pm[g][tm])}" + (f"   Polymarket US {ub[0].get(tm)}" if PUS_LEAGUES else ""))
     print("\nSportsbook key:", "set" if os.environ.get("ODDS_API_KEY") else "not set (optional)")
     if ok and not total:
         ok = False
         print("  ! Every feed answered, but no game matched between Kalshi and Polymarket.com")
     print("CHECK", "PASSED" if ok else "FAILED: see the ! lines above")
     return 0 if ok else 1
+
+
+def pus_age(book, now):
+    return round(max(now - book[1], 0), 1) if book and book[1] else None
 
 
 def engines(on_trade=None):
@@ -156,7 +160,7 @@ def run(minutes):
                         b = bk.get(g)
                         s = dict(t=round(now, 2), game=g, live=g in live, mult=mult[g.split(":")[0]],
                                  kalshi={tm: kb.get(tk) for tm, tk in kal[g].items()},
-                                 ref={tm: pb.get(tok) for tm, tok in pm.get(g, {}).items()}, pus=ub.get(g),
+                                 ref={tm: pb.get(tok) for tm, tok in pm.get(g, {}).items()}, pus=(ub.get(g) or (None,))[0], pus_age=pus_age(ub.get(g), now),
                                  books={x: p for x, p in b.items() if x != "t"} if b and now - b["t"] < 300 else None,
                                  score=sc.get(g, {}).get("score"),
                                  mins=round((now - sc[g]["start"]) / 60, 1) if g in sc else None)
@@ -199,6 +203,8 @@ def summary(es, ticks=None):
               + (f"  exits: {dict(Counter(t['why'] for t in e.trades))}" if e.trades else ""))
         if isinstance(e, ArbEngine):
             print(e.note())
+    if ticks is not None and feeds.PUS_LOG:
+        print("  Polymarket US answers:", dict(feeds.PUS_LOG))
 
 
 def replay(folder):
@@ -274,7 +280,7 @@ def fake_game(seed, k_lag, r_lag, secs=7200, step=2):
         a = dict(bid=bid, ask=round(bid + 0.01, 2), bid_sz=500, ask_sz=500)
         b = dict(bid=round(1 - a["ask"], 2), ask=round(1 - a["bid"], 2), bid_sz=500, ask_sz=500)
         yield dict(t=i * step, game=f"SIM:{seed}", live=True, mult=1.0, kalshi={"A": a, "B": b},
-                   pus=feeds.parse_pus_book({"marketData": {"state": "MARKET_STATE_OPEN",
+                   pus_age=0, pus=feeds.parse_pus_book({"marketData": {"state": "MARKET_STATE_OPEN",
                        "bids": [{"px": {"value": round(rp - 0.005, 2)}, "qty": "500"}],
                        "offers": [{"px": {"value": round(rp - 0.005, 2) + 0.01}, "qty": "500"}]}}, dict(long="A", short="B")),
                    ref={"A": dict(mid=round(rp, 4), spread=0.01), "B": dict(mid=round(1 - rp, 4), spread=0.01)})

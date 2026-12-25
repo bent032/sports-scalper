@@ -1,7 +1,7 @@
 """Pretend arbitrage: cover both teams for less than $1 in total, because one of them has to pay $1.
 
 KalshiArb uses only Kalshi. ArbEngine uses Kalshi + Polymarket US (needs use_polymarket_us in config.json)."""
-from collections import defaultdict, deque
+from collections import defaultdict
 from engine import fee, unit_fee
 
 
@@ -25,7 +25,7 @@ class ArbEngine:
         self._in = defaultdict(dict)
         self.best = None
         self.since = {}
-        self.hist = defaultdict(deque)
+        self.quotes = {"fresh": 0, "old": 0}
         self.on_trade = on_trade or (lambda t: None)
 
     @property
@@ -34,7 +34,13 @@ class ArbEngine:
 
     def views(self, s):
         """Prices of both teams at the first place and at the second place."""
-        return s.get("kalshi") or {}, s.get("pus") or {}
+        # Polymarket US hands out copies that can be 10-30 seconds old. Comparing one with a live Kalshi price
+        # shows gaps that don't exist, so only a copy known to be fresh counts.
+        age = s.get("pus_age")
+        fresh = age is not None and age <= self.c["max_quote_age"]
+        if s.get("pus"):
+            self.quotes["fresh" if fresh else "old"] += 1
+        return s.get("kalshi") or {}, (s.get("pus") or {}) if fresh else {}
 
     def fee2(self, q, px, mult):
         return pus_fee(q, px, self.c["polymarket_us_fee"])
@@ -55,10 +61,6 @@ class ArbEngine:
                 self._record(g, t, p, 1.0, "settled")
             return
         k, u = ({x: b for x, b in v.items() if b} for v in self.views(s))
-        h = self.hist[g]
-        h.append((t, {x: b["ask"] for x, b in k.items()}, {x: b["ask"] for x, b in u.items()}))
-        while t - h[0][0] > 30:
-            h.popleft()
         mult = s.get("mult", 1.0)
         if g in self.pending:
             if t >= self.pending[g]["due"]:
@@ -92,59 +94,43 @@ class ArbEngine:
                       (self.cash["kalshi"] * .95 / ka, self.cash["pus"] * .95 / pa))))
         if q >= 1:
             self.signals += 1
-            self.pending[g] = dict(kteam=kt, uteam=ut, ka=ka, pa=pa, qty=q, edge=round(e, 4), due=t + self.c["fill_delay_seconds"],
-                                   first=self._laggard(g, kt, ut) if self.c["one_at_a_time"] else None, have=None)
-
-    def _laggard(self, g, kt, ut):
-        """Which place hasn't caught up yet? Its price is the one about to vanish, so it gets the first order."""
-        moved = lambda i, tm: max((abs(x[i][tm] - self.hist[g][-1][i][tm]) for x in self.hist[g] if tm in x[i]), default=0)
-        return 0 if moved(1, kt) >= moved(2, ut) else 1
+            self.pending[g] = dict(kteam=kt, uteam=ut, ka=ka, pa=pa, qty=q, edge=round(e, 4), due=t + self.c["fill_delay_seconds"])
 
     def _fill(self, g, t, k, u, mult):
-        o = self.pending.pop(g)
-        self.cool[g] = t + self.c["cooldown_seconds"]
-        kb, ub = k.get(o["kteam"]), u.get(o["uteam"])
-        q, slip = o["qty"], self.c["max_slip"]
-        p = dict(kteam=o["kteam"], uteam=o["uteam"], qty=q, t=t, edge=o["edge"])
+        o = self.pending[g]
+        q = o["qty"]
         ok = lambda b, limit: bool(b) and b["ask"] <= limit + 1e-9 and b["ask_sz"] >= q
-        if o["first"] is not None and o["have"] is None:
-            b, limit = ((kb, o["ka"]), (ub, o["pa"]))[o["first"]]
-            if not ok(b, limit + slip):
-                self.missed += 1                  # first order missed: nothing bought, nothing lost
-                return
-            self.pending[g] = {**o, "have": b["ask"], "due": t + self.c["fill_delay_seconds"]}
+        if "kb" not in o:
+            o["kb"] = k.get(o["kteam"])           # the first place is judged the moment the order arrives
+        kb, ub = o["kb"], u.get(o["uteam"])
+        if ub is None and t < o["due"] + 30:
+            return                                # no fresh price yet: wait for one, don't trust an old copy
+        del self.pending[g]
+        self.cool[g] = t + self.c["cooldown_seconds"]
+        k_ok, u_ok = ok(kb, o["ka"]), ok(ub, o["pa"])
+        if not k_ok and not u_ok:
+            self.missed += 1
             return
-        if o["have"] is not None:                 # first side is ours; now the second one
-            k_ok, u_ok = o["first"] == 0, o["first"] == 1
-            other = ub if k_ok else kb
-            ka, pa = (o["have"], other["ask"]) if k_ok and other else (other["ask"], o["have"]) if other else (1, 1)
-            if other and other["ask_sz"] >= q and self.edge(ka, pa, mult) >= 0:
-                return self._lock(g, p, ka, pa, mult)
-            mine = kb if k_ok else ub
-            have = dict(ask=o["have"], bid=mine["bid"] if mine else 0)
-        else:
-            k_ok, u_ok = ok(kb, o["ka"] + slip), ok(ub, o["pa"] + slip)
-            if not k_ok and not u_ok:
-                self.missed += 1
-                return
-            if k_ok and u_ok:
-                return self._lock(g, p, kb["ask"], ub["ask"], mult)
-            have, other = (kb, ub) if k_ok else (ub, kb)
-        # Only one side filled: the real danger. Take the cheaper way out, each made 1c worse to be careful:
-        # buy the other side anyway, or sell back what we got.
+        p = dict(kteam=o["kteam"], uteam=o["uteam"], qty=q, t=t, edge=o["edge"])
+        if k_ok and u_ok:
+            return self._lock(g, p, kb["ask"], ub["ask"], mult)
+        # Only one side filled: the real danger. Take the cheaper way out at today's prices, each made 1c worse
+        # to be careful: buy the other side anyway, or sell back what we got.
         self.broken += 1
+        now_k = k.get(o["kteam"])
+        paid, bid, other = (kb["ask"], (now_k or kb)["bid"], ub) if k_ok else (ub["ask"], ub["bid"], now_k)
         f = (lambda px: fee(q, px, mult), lambda px: self.fee2(q, px, mult))
         f_have, f_other = f if k_ok else f[::-1]
-        back = max(have["bid"] - .01, 0)
-        dump = q * (back - have["ask"]) - f_have(have["ask"]) - f_have(back)
+        back = max(bid - .01, 0)
+        dump = q * (back - paid) - f_have(paid) - f_have(back)
         if other:
             px = min(other["ask"] + .01, .99)
-            finish = q * (1 - have["ask"] - px) - f_have(have["ask"]) - f_other(px)
+            finish = q * (1 - paid - px) - f_have(paid) - f_other(px)
             wallet = self.wallets[1 if k_ok else 0]
             if finish >= dump and self.cash[wallet] >= q * px + f_other(px):
-                return self._lock(g, p, *((have["ask"], px) if k_ok else (px, have["ask"])), mult)
+                return self._lock(g, p, *((paid, px) if k_ok else (px, paid)), mult)
         self.cash[self.wallets[0 if k_ok else 1]] += dump
-        self._record(g, t, {**p, "cost": have["ask"], "fees": f_have(have["ask"]) + f_have(back)}, back, "one side missed")
+        self._record(g, t, {**p, "cost": paid, "fees": f_have(paid) + f_have(back)}, back, "one side missed")
 
     def _lock(self, g, p, ka, pa, mult):
         q = p["qty"]
@@ -171,7 +157,8 @@ class ArbEngine:
     def note(self):
         return (f"  {self.name} gaps seen: {self.gaps['before fees']} before fees, {self.gaps['after fees']} after fees"
                 f" | best {'n/a' if self.best is None else format(self.best * 100, '+.1f') + 'c per $1 pair'}"
-                f" | only one side filled: {self.broken}")
+                f" | only one side filled: {self.broken}"
+                + (f" | Polymarket US prices: {self.quotes['fresh']} fresh, {self.quotes['old']} too old" if any(self.quotes.values()) else ""))
 
 
 class KalshiArb(ArbEngine):

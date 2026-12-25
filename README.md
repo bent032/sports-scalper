@@ -48,9 +48,11 @@ if sportsbooks strongly disagree. Free keys run out quickly; live odds there ref
 a gap that has lasted 4 seconds. If only one side fills, it buys the other side at the worse price or sells back,
 whichever loses less. That loss is counted. Pairs still open when a run ends are counted at $1.
 
-**Two-app arbitrage (off):** `two_app_arb` buys one team on Kalshi and the other on Polymarket US, with $500 on each
-app. Polymarket US blocks GitHub's servers, so it is switched off. Set `use_polymarket_us` to true in config.json to
-try it from another computer. A pair can pay less than $1 if the apps settle a postponed game differently.
+**Two-app arbitrage:** `two_app_arb` buys one team on Kalshi and the other on Polymarket US, with $500 on each app. It
+needs 2c profit after fees and takes at most half of what is on offer. Polymarket US's free feed hands out copies that
+can be 10-30 seconds old, which shows gaps that don't exist, so the bot only uses prices 5 seconds old or newer. It
+sometimes refuses GitHub's servers; then this strategy sits out. A pair can pay less than $1 if the apps settle a
+postponed game differently.
 
 **Two Polymarkets:** polymarket.com (international) is only a price signal here, because US residents can't trade there.
 

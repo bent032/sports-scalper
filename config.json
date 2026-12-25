@@ -5,7 +5,7 @@
     "NHL",
     "NCAAMB"
   ],
-  "use_polymarket_us": false,
+  "use_polymarket_us": true,
   "poll_seconds": 2,
   "starting_balance": 1000,
   "stake_pct": 0.02,
@@ -21,14 +21,13 @@
   "sportsbook_poll_seconds": 120,
   "arbitrage": {
     "stake_pct": 0.1,
-    "min_edge": 0.01,
+    "min_edge": 0.02,
     "max_per_game": 3,
     "min_gap_age_seconds": 4,
     "cooldown_seconds": 30,
     "polymarket_us_fee": 0.0695,
-    "size_share": 1.0,
-    "max_slip": 0.0,
-    "one_at_a_time": false
+    "size_share": 0.5,
+    "max_quote_age": 5
   },
   "variants": {
     "standard": {
