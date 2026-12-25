@@ -167,13 +167,16 @@ def poly_books(tokens):
 
 # ---------- Polymarket US: the app US residents use ----------
 def parse_pus_event(league, ev):
-    """Moneyline slugs look like aec-nba-det-okc-2026-12-22. Prices belong to the 'long' team."""
+    """Moneyline slugs look like aec-nba-det-okc-2026-12-22, or ...-v2 when the market was relisted (the old one
+    is expired then, so the highest version wins). Prices belong to the 'long' team."""
+    found = []
     for mk in ev.get("markets") or []:
-        m = re.match(rf"^aec-{league.lower()}-[a-z0-9]+-[a-z0-9]+-(\d{{4}}-\d\d-\d\d)$", mk.get("slug") or "")
+        m = re.match(rf"^aec-{league.lower()}-[a-z0-9]+-[a-z0-9]+-(\d{{4}}-\d\d-\d\d)(?:-v(\d+))?$", mk.get("slug") or "")
         sides = {bool(x.get("long")): team(league, x.get("description")) for x in mk.get("marketSides") or []}
         if m and len(sides) == 2 and None not in sides.values() and sides[True] != sides[False]:
-            return game_id(league, m[1], sides.values()), dict(slug=mk["slug"], long=sides[True], short=sides[False])
-    return None
+            found.append((int(m[2] or 1), game_id(league, m[1], sides.values()),
+                          dict(slug=mk["slug"], long=sides[True], short=sides[False])))
+    return max(found, key=lambda x: x[0])[1:] if found else None
 
 
 def pus_games(leagues):

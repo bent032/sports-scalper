@@ -367,3 +367,10 @@ def test_polymarket_us_timestamp():
     raw["marketData"]["transactTime"] = "2026-12-23T11:52:35.166826008Z"
     assert feeds.pus_time(raw) == pytest.approx(datetime(2026, 12, 23, 11, 52, 35, 166826, tzinfo=timezone.utc).timestamp())
     assert bot.pus_age(({}, 100.0), 107.2) == 7.2 and bot.pus_age(None, 5) is None
+
+
+def test_relisted_polymarket_us_market_uses_newest_version():
+    mk = lambda slug: {"slug": slug, "marketSides": [{"description": "76ers", "long": True}, {"description": "Lakers", "long": False}]}
+    ev = {"markets": [mk("aec-nba-phi-lal-2026-12-25-v2"), mk("aec-nba-phi-lal-2026-12-25"), mk("aec-nba-phi-lal-2026-12-25-1h")]}
+    gid, m = feeds.parse_pus_event("NBA", ev)
+    assert gid == "NBA:2026-12-25:76ers-Lakers" and m == dict(slug="aec-nba-phi-lal-2026-12-25-v2", long="76ers", short="Lakers")

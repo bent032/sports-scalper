@@ -48,6 +48,8 @@ def check():
             total += len(both)
             print(f"\n{lg}: Kalshi {len(games)} games | Polymarket {sum(g.startswith(lg) for g in pm)} | "
                   f"matched: {len(both)}{f' (also on Polymarket US: {sum(g in us for g in both)})' if PUS_LEAGUES else ''} | ESPN today {len(sc)} ({sum(x['state'] == 'in' for x in sc.values())} live) | fee x{mult}")
+            if us and lg in PUS_LEAGUES and both and not any(g in us for g in both):
+                print(f"  ! Polymarket US answered, but none of its {lg} games were recognized. Its listings may have changed.")
             if bad and lg == "NCAAMB":
                 print(f"  {len(bad)} other Kalshi college games skipped (not playing today, or a name that didn't match): {bad[:8]}")
             elif bad:
