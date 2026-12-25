@@ -1,11 +1,12 @@
 """Paper-only sports scalper and arbitrage bot.  python bot.py check | run --minutes 60 | replay | report | settle | simulate | speed"""
-import argparse, csv, glob, gzip, json, os, random, time
+import argparse, csv, datetime as dt, glob, gzip, json, os, random, time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import feeds
 from arbitrage import ArbEngine, KalshiArb
-from engine import Engine, print_cards
+from engine import Engine, print_cards, score_card
 from holds import HoldRule, finished
+from window import ET, day_ends, sports_day
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, "config.json")))
@@ -93,13 +94,16 @@ def discover(kal, pm, us):
     """Refresh the list of games. Runs in the background, so price checks don't pause for it."""
     for lg in filter(feeds.GROUP.get, CFG["leagues"]):
         attempt(f"ESPN {lg} teams", feeds.learn_names, lg)
+    ok = True
     for lg in CFG["leagues"]:
         r = attempt(f"Kalshi {lg}", feeds.kalshi_games, lg)
+        ok &= r is not None
         if r:
             kal.update(r[0])
         pm.update(attempt(f"Polymarket {lg}", feeds.poly_games, [lg]) or {})
     if PUS_LEAGUES:
         us.update(attempt("Polymarket US", feeds.pus_games, PUS_LEAGUES) or {})
+    return ok
 
 
 class Speed:
@@ -153,6 +157,12 @@ def winner(tickers):
     return next((tm for tm, tk in tickers.items() if attempt("result", feeds.kalshi_result, tk) == "yes"), None)
 
 
+def games_left(sc, kal, day, now):
+    """Games Kalshi lists that are being played, or still to come today. A game stuck for 7 hours is ignored."""
+    return [g for g, v in sc.items() if g in kal and now - v["start"] < 7 * 3600
+            and (v["state"] == "in" or (v["state"] == "pre" and g.split(":")[1] == day))]
+
+
 def prices(s):
     """What has to change for a check to be worth saving. Sizes flicker constantly, prices don't."""
     two = lambda d: [(b["bid"], b["ask"]) if b else None for b in (d or {}).values()]
@@ -160,6 +170,7 @@ def prices(s):
 
 
 def run(minutes):
+    """Watch until the time is up or the day's games are over. data/status says which: "more" or "done"."""
     os.makedirs("data", exist_ok=True)
     tag = time.strftime("%Y%m%d-%H%M%S")
     rec = gzip.open(f"data/ticks-{tag}.jsonl.gz", "wt")
@@ -182,7 +193,9 @@ def run(minutes):
     mult = {lg: attempt(f"{lg} fees", feeds.fee_multiplier, lg) for lg in CFG["leagues"]}
     mult = {lg: m if m is not None else 1.0 for lg, m in mult.items()}
     speed, jobs, due, asked, saved = Speed(), {}, {}, {}, {}
-    end, next_beat = time.time() + minutes * 60, 0
+    began, clock = time.time(), lambda: dt.datetime.fromtimestamp(time.time(), ET)
+    day, end, next_beat = sports_day(clock()), min(began + minutes * 60, day_ends(clock()).timestamp()), 0
+    fresh, over, watched, status = {}, None, set(), "more"
 
     def every(name, seconds, fn, *a):
         """Start a background job when it's due and the last one is finished. Returns a finished job's answer once."""
@@ -194,18 +207,35 @@ def run(minutes):
             jobs[name] = background(fn, *a)
         return out
 
-    discover(kal, pm, us)
-    due["games"] = time.time() + 1800
+    listed = discover(kal, pm, us)
+    due["games"] = time.time() + (1800 if listed else 60)
     try:
         while time.time() < end:
             t0 = time.time()
-            every("games", 1800, discover, kal, pm, us)
+            a = every("games", 1800, discover, kal, pm, us)
+            if a:
+                listed = listed or a[0]
+                if not a[0]:
+                    due["games"] = t0 + 60         # a site didn't answer: try again soon
             for lg in CFG["leagues"]:              # who is playing right now (the college pages are big: every 30 s)
-                a = every(f"scores {lg}", 30 if lg in feeds.ESPN_EXTRA else 10, attempt, f"ESPN {lg}", feeds.scores, lg)
+                calm = not any(v["state"] == "in" for v in sc.values())
+                a = every(f"scores {lg}", 30 if lg in feeds.ESPN_EXTRA or calm else 10, attempt, f"ESPN {lg}", feeds.scores, lg)
+                if a and a[0] is not None:
+                    fresh[lg] = t0
                 if a:                              # no answer from the score feed: treat the league as not live
                     sc = {g: v for g, v in sc.items() if not g.startswith(lg + ":")} | (a[0] or {})
             live = [g for g, v in sc.items() if v["state"] == "in" and g in kal]
+            watched.update(live)
             held = {g for e in es for g in (*e.pos, *e.pending)}
+            # Is the day over? Only believe it when every score page answered recently and every game list loaded.
+            sure = listed and all(t0 - fresh.get(lg, 0) < 150 for lg in CFG["leagues"])
+            if games_left(sc, kal, day, t0) or not sure:
+                over = None
+            else:
+                over = over or t0
+                if t0 - over > (2700 if held else 60):       # give Kalshi up to 45 minutes to settle open bets
+                    status = "done"
+                    break
             for g in held - done:                  # game over with a position still open: use Kalshi's result
                 if sc.get(g, {}).get("state") == "post":
                     a = every(f"result {g}", 20, winner, dict(kal[g]))
@@ -259,6 +289,8 @@ def run(minutes):
     except KeyboardInterrupt:
         print("stopping")
     finally:
+        if time.time() >= day_ends(dt.datetime.fromtimestamp(began, ET)).timestamp():
+            status = "done"
         for e in es:
             e.finish(last)
         carry = [{**p, "ticker": kal[p["game"]][p["team"]]} for e in es if isinstance(e, HoldRule) for p in e.pos.values()]
@@ -267,6 +299,14 @@ def run(minutes):
             print(f"{len(carry)} bet(s) still open. They are settled at the next run.")
         rec.close()
         tf.close()
+        q = sorted(speed.took) or [0]
+        json.dump(dict(day=day, began=began, ended=time.time(), watched=sorted(watched), checks=speed.ticks, busy=round(speed.busy),
+                       answer_ms=round(q[len(q) // 2] * 1000), errors=dict(speed.errors),
+                       strategies={e.name: dict(orders=e.signals, not_filled=e.missed, gaps=getattr(e, "gaps", None),
+                                                best=getattr(e, "best", None), one_side=getattr(e, "broken", None)) for e in es}),
+                  open(f"data/run-{tag}.json", "w"))
+        open("data/status", "w").write(status)
+        print("day", day, "is", "over" if status == "done" else "not over yet")
     summary(es, speed.ticks)
     print(speed.line())
 
@@ -354,6 +394,94 @@ def settle(folder):
         print(f"{os.path.basename(f)}: settled {len(new)}, still open {len(left)}")
 
 
+def plan(kind):
+    """Should GitHub start watching now? Prints go, wait or report. kind = "knock" (the clock) or "chain" (a run just ended)."""
+    now = dt.datetime.now(ET)
+    day, t = sports_day(now), now.timestamp()
+    if os.path.exists(f"results/reports/{day}.md"):
+        return print("wait", f"the report for {day} was already sent")
+    kal, sc, ok = {}, {}, True
+    for lg in filter(feeds.GROUP.get, CFG["leagues"]):
+        attempt(f"ESPN {lg} teams", feeds.learn_names, lg)
+    for lg in CFG["leagues"]:
+        k, s = attempt(f"Kalshi {lg}", feeds.kalshi_games, lg), attempt(f"ESPN {lg}", feeds.scores, lg)
+        ok &= k is not None and s is not None
+        kal.update(k[0] if k else {})
+        sc.update(s or {})
+    left = games_left(sc, kal, day, t)
+    print(decide(kind, left, [sc[g]["start"] for g in left], t, ran_today("results", day), ok), f"{len(left)} games left on {day}")
+
+
+def decide(kind, left, starts, now, ran, ok):
+    if left and (kind == "chain" or min(starts) - now < 3 * 3600):
+        return "go"
+    if left:
+        return "wait"                              # first game is hours away: the next knock will catch it
+    if not ok:
+        return "go" if kind == "chain" else "wait"  # a site didn't answer, so we can't say the day is over
+    return "report" if ran else "wait"
+
+
+def ran_today(folder, day):
+    return [r for r in (json.load(open(f)) for f in sorted(glob.glob(os.path.join(folder, "run-*.json")))) if r["day"] == day]
+
+
+LABEL = dict(nba_81="NBA 81-95c, hold", other_81="Other sports 81-95c, hold", football_longshot="Football longshots 3-10c, hold",
+             standard="Scalper", standard_1s="Scalper, faster orders", picky="Scalper, big gaps only", gap_only="Scalper, any gap",
+             kalshi_arb="Kalshi-only arbitrage", two_app_arb="Two-app arbitrage")
+SPORT = dict(NFL="NFL", NBA="NBA", NHL="NHL", NCAAMB="college basketball", NCAAF="college football", EPL="Premier League", MLB="baseball")
+
+
+def daily(folder, day):
+    """The report for one day, as text GitHub can show and email."""
+    every, open_bets = [], []
+    for f in glob.glob(os.path.join(folder, "trades-*.csv")):
+        every += [{**t, "pnl": float(t["pnl"]), "fees": float(t["fees"])} for t in csv.DictReader(open(f)) if t["variant"] in NAMES]
+    for f in glob.glob(os.path.join(folder, "open-*.json")):
+        open_bets += json.load(open(f))
+    runs, today = ran_today(folder, day), [t for t in every if t["game"].split(":")[1] == day]
+    seen = Counter(SPORT[g.split(":")[0]] for g in {g for r in runs for g in r["watched"]})
+    money = lambda x: f"{'-' if x < 0 else '+'}${abs(x):,.2f}"
+    d = dt.date.fromisoformat(day)
+    out = [f"## Bot report for {d:%A, %B} {d.day}", "", "All fake money.", ""]
+    out.append(f"**Today: {money(sum(t['pnl'] for t in today))}** on {len(today)} finished bet{'s' * (len(today) != 1)}.")
+    out.append(f"**Games watched:** {sum(seen.values())}" + (f" ({', '.join(f'{n} {s}' for s, n in seen.most_common())})" if seen else ""))
+    if runs:
+        at = lambda t: f"{dt.datetime.fromtimestamp(t, ET):%I:%M %p}".lstrip("0")
+        busy, checks = sum(r["busy"] for r in runs), sum(r["checks"] for r in runs)
+        out.append(f"**Running:** {at(min(r['began'] for r in runs))} to {at(max(r['ended'] for r in runs))}, in {len(runs)} run{'s' * (len(runs) != 1)}")
+        gaps = [(a, b) for a, b in zip(sorted(r["ended"] for r in runs), sorted(r["began"] for r in runs)[1:]) if b - a > 900]
+        if gaps:
+            out.append(f"**Not watching for:** {', '.join(f'{at(a)} to {at(b)}' for a, b in gaps)}")
+        if busy:
+            out.append(f"**Speed:** {checks / busy:.1f} price checks a second")
+        errs = sum((Counter(r["errors"]) for r in runs), Counter())
+        if errs:
+            out.append(f"**Failed checks:** {sum(errs.values())} of {checks + sum(errs.values())} ({', '.join(f'{k}: {n}' for k, n in errs.most_common(3))})")
+    out = "\n".join(out[:4]) + "\n" + "  \n".join(out[4:]) + "\n"
+    row = lambda *c: "| " + " | ".join(map(str, c)) + " |\n"
+    out += "\n### Today\n" + row("Strategy", "Orders", "Finished bets", "Won", "Profit") + row(*["---"] * 5)
+    for n in NAMES:
+        ts = [t for t in today if t["variant"] == n]
+        orders = sum(r["strategies"].get(n, {}).get("orders", 0) for r in runs)
+        out += row(LABEL[n], orders, len(ts), sum(t["pnl"] > 0 for t in ts), money(sum(t["pnl"] for t in ts)) if ts else "-")
+    if today:
+        out += "\n### Bets\n" + row("Game", "Bet on", "Strategy", "Paid", "Got", "Profit") + row(*["---"] * 6)
+        for t in sorted(today, key=lambda t: float(t["opened"]))[:40]:
+            out += row(t["game"].split(":", 2)[2], t["team"], LABEL[t["variant"]], f"{float(t['entry']) * 100:.0f}c",
+                       f"{float(t['exit']) * 100:.0f}c", money(t["pnl"]))
+        if len(today) > 40:
+            out += f"\n...and {len(today) - 40} more in the results folder.\n"
+    out += "\n### Since the start\n" + row("Strategy", "Bets", "Won", "Profit", "Verdict") + row(*["---"] * 5)
+    for n in NAMES:
+        r = score_card(every, n)
+        if r["trades"]:
+            out += row(LABEL[n], r["trades"], f"{r['win_rate']:.0%}", money(r["pnl"]), r["verdict"].capitalize())
+    if open_bets:
+        out += f"\n{len(open_bets)} bet(s) still waiting for a result. They'll be in the next report's totals.\n"
+    return out
+
+
 def report(folder):
     trades = []
     for f in glob.glob(os.path.join(folder, "**", "trades-*.csv"), recursive=True):
@@ -406,10 +534,13 @@ def simulate(games=60):
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser(description=__doc__)
-    a.add_argument("cmd", choices=["check", "run", "replay", "report", "settle", "simulate", "speed"])
+    a.add_argument("cmd", choices=["check", "run", "replay", "report", "settle", "simulate", "speed", "plan", "daily"])
     a.add_argument("--minutes", type=float, default=60)
     a.add_argument("--data", default="data")
+    a.add_argument("--day")
+    a.add_argument("--kind", default="knock")
     o = a.parse_args()
     code = {"check": check, "run": lambda: run(o.minutes), "replay": lambda: replay(o.data),
-            "report": lambda: report(o.data), "settle": lambda: settle(o.data), "simulate": simulate, "speed": speed_test}[o.cmd]()
+            "report": lambda: report(o.data), "settle": lambda: settle(o.data), "simulate": simulate, "speed": speed_test, "plan": lambda: plan(o.kind),
+            "daily": lambda: print(daily(o.data, o.day))}[o.cmd]()
     raise SystemExit(code or 0)

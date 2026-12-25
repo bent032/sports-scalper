@@ -1,26 +1,24 @@
-"""How many minutes should an automatic run last if it starts right now? 0 = no games worth watching.
-
-GitHub can start scheduled runs hours late, so the schedule fires every hour and this decides what to do."""
+"""The sports day: 5 AM to 5 AM New York time, so a game that ends at 1 AM still belongs to the day before."""
+import os
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-END = 50                    # stop at 12:50 AM New York time
-MIDDAY = 11 * 60 + 45       # start at 11:45 AM: bowl games, weekday soccer
-MORNING = 7 * 60 + 15       # Saturday and Sunday start at 7:15 AM: English soccer
+ET = ZoneInfo("America/New_York")
 
 
-def minutes(now):
-    now = now.astimezone(ZoneInfo("America/New_York"))
-    m = now.hour * 60 + now.minute
-    if m < END:
-        left = END - m
-    elif m >= (MORNING if now.weekday() >= 5 else MIDDAY):
-        left = 24 * 60 + END - m
-    else:
-        return 0
-    return min(left, 330) if left >= 15 else 0
+def sports_day(now):
+    return (now.astimezone(ET) - timedelta(hours=5)).date().isoformat()
+
+
+def day_ends(now):
+    """5 AM, when a day is closed no matter what."""
+    d = datetime.fromisoformat(sports_day(now)).replace(tzinfo=ET, hour=5)
+    return d + timedelta(days=1)
 
 
 if __name__ == "__main__":
-    print(sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] else minutes(datetime.now(ZoneInfo("UTC"))))
+    # Used by GitHub: which day is it, and was its report already sent?
+    day = sports_day(datetime.now(ET))
+    sent = os.path.exists(f"results/reports/{day}.md")
+    print(day, "sent" if sent else "open")

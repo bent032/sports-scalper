@@ -188,7 +188,7 @@ def test_full_run_on_fake_internet_then_replay_matches(tmp_path, monkeypatch, bu
     import requests
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(bot, "PUS_LEAGUES", ["NBA"])
-    clock = {"t": 1_800_000_000.0}
+    clock = {"t": 1_797_986_000.0}
     monkeypatch.setattr(bot.time, "time", lambda: clock["t"])
     monkeypatch.setattr(bot.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + max(s, .1)))
     monkeypatch.setattr(feeds, "_bulk_ok", True)
@@ -199,7 +199,7 @@ def test_full_run_on_fake_internet_then_replay_matches(tmp_path, monkeypatch, bu
         done = staticmethod(lambda: True)
         result = lambda self: self.value
     monkeypatch.setattr(bot, "background", Now)
-    since = lambda: clock["t"] - 1_800_000_000
+    since = lambda: clock["t"] - 1_797_986_000
 
     def book(tk):
         p = .50 if since() < 40 else .62
@@ -248,6 +248,7 @@ def test_full_run_on_fake_internet_then_replay_matches(tmp_path, monkeypatch, bu
     monkeypatch.setattr(feeds.S, "get", lambda url, **k: Events if "polymarket.us" in url else Nothing)
     monkeypatch.setattr(feeds.S, "post", lambda *a, **k: Post)
     bot.run(2)
+    assert open("data/status").read() == "more"                     # the game is still on
     live = list(csv.DictReader(open(glob.glob("data/trades-*.csv")[0])))
     assert {t["variant"] for t in live} == {*CFG["variants"], "two_app_arb"}
     assert all(float(t["pnl"]) > 0 and t["why"] in ("gap closed", "both sides locked") for t in live)
@@ -345,15 +346,12 @@ def test_open_bets_are_carried_over_and_settled_once(tmp_path, monkeypatch, caps
     assert float(rows[0]["pnl"]) == pytest.approx(58 * .14 - .49)
 
 
-def test_automatic_runs_only_cover_game_hours():
-    from datetime import datetime
+def test_sports_day_runs_from_5am_to_5am():
     from zoneinfo import ZoneInfo
-    from window import minutes
-    at = lambda *a: minutes(datetime(2026, 12, *a, tzinfo=ZoneInfo("America/New_York")))
-    assert at(23, 10, 0) == 0 and at(23, 15, 0) == 330 and at(23, 19, 23) == 327 and at(23, 18, 40) == 330
-    assert at(25, 12, 23) == 330 and at(25, 9, 0) == 0          # Friday afternoon counts, morning doesn't
-    assert at(26, 7, 38) == 330 and at(26, 6, 0) == 0           # Saturday morning soccer
-    assert at(24, 0, 20) == 30 and at(24, 0, 46) == 0 and at(24, 5, 0) == 0
+    from window import day_ends, sports_day
+    at = lambda *a: datetime(2026, 12, *a, tzinfo=ZoneInfo("America/New_York"))
+    assert sports_day(at(25, 12, 0)) == sports_day(at(26, 1, 30)) == sports_day(at(26, 4, 59)) == "2026-12-25"
+    assert sports_day(at(26, 5, 0)) == "2026-12-26" and day_ends(at(26, 1, 30)) == at(26, 5, 0)
 
 
 def test_old_polymarket_us_copies_are_never_used():
@@ -471,3 +469,83 @@ def test_baseball_names_and_doubleheaders(monkeypatch):
     monkeypatch.setattr(feeds, "get", lambda *a, **k: {"events": [ev("1310", "BOS", "NYY"), ev("1905", "BOS", "NYY"), ev("1905", "SF", "LAD")]})
     games, bad = feeds.kalshi_games("MLB")
     assert list(games) == ["MLB:2027-04-10:Dodgers-Giants"]                 # same teams twice in a day: can't tell them apart
+
+
+def test_chain_decisions():
+    H, now = 3600, 1000.0
+    d = lambda kind, starts, ran=(), ok=True: bot.decide(kind, ["g"] * len(starts), starts, now, ran, ok)
+    assert d("knock", [now + 2 * H]) == "go" and d("knock", [now + 5 * H]) == "wait"
+    assert d("knock", [now - H, now + 5 * H]) == "go"                        # one is live
+    assert d("chain", [now + 5 * H]) == "go"                                 # keep waiting for the evening games
+    assert d("knock", []) == "wait" and d("knock", [], ran=[1]) == "report"  # no games today / finished but not reported
+    assert d("chain", [], ok=False) == "go" and d("knock", [], ran=[1], ok=False) == "wait"
+
+
+def test_games_left():
+    v = lambda state, start: dict(state=state, start=start)
+    now = 100_000.0
+    sc = {"NBA:2026-12-25:A-B": v("post", now - 9000), "NBA:2026-12-25:C-D": v("pre", now + 9000), "NBA:2026-12-26:E-F": v("pre", now + 90000),
+          "NBA:2026-12-25:G-H": v("in", now - 500), "NBA:2026-12-25:I-J": v("in", now - 30000), "NBA:2026-12-25:K-L": v("pre", now + 10)}
+    kal = {g: {} for g in sc if "K-L" not in g}
+    assert bot.games_left(sc, kal, "2026-12-25", now) == ["NBA:2026-12-25:C-D", "NBA:2026-12-25:G-H"]
+
+
+@pytest.mark.parametrize("espn_dies", [False, True])
+def test_run_ends_when_the_days_games_are_over(tmp_path, monkeypatch, espn_dies):
+    import json
+    from holds import HoldRule
+    monkeypatch.chdir(tmp_path)
+    base = 1_797_986_000.0
+    clock = {"t": base}
+    monkeypatch.setattr(bot.time, "time", lambda: clock["t"])
+    monkeypatch.setattr(bot.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + max(s, 1)))
+
+    class Now:
+        def __init__(self, fn, *a):
+            self.value = fn(*a)
+        done = staticmethod(lambda: True)
+        result = lambda self: self.value
+    monkeypatch.setattr(bot, "background", Now)
+    monkeypatch.setattr(bot, "PUS_LEAGUES", [])
+    gid, el = "NBA:2026-12-22:Celtics-Lakers", lambda: clock["t"] - base
+
+    def scores(lg):
+        if espn_dies and el() > 400:
+            raise OSError("score page down")
+        if lg != "NBA":
+            return {}
+        return {gid: dict(state="in" if el() < 600 else "post", score={}, start=base - 120 * 60)}
+    monkeypatch.setattr(feeds, "scores", scores)
+    monkeypatch.setattr(feeds, "learn_names", lambda lg: None)
+    monkeypatch.setattr(feeds, "fee_multiplier", lambda lg: 1.0)
+    monkeypatch.setattr(feeds, "kalshi_games", lambda lg: ({gid: {"Celtics": "C", "Lakers": "L"}} if lg == "NBA" else {}, []))
+    monkeypatch.setattr(feeds, "poly_games", lambda l: {})
+    monkeypatch.setattr(feeds, "poly_books", lambda t: {})
+    bk = lambda b: dict(bid=b, ask=round(b + .01, 2), bid_sz=900, ask_sz=900)
+    monkeypatch.setattr(feeds, "kalshi_books", lambda t, p: {"C": bk(.88), "L": bk(.11)} if el() < 600 else {"C": None, "L": None})
+    monkeypatch.setattr(feeds, "kalshi_result", lambda tk: ("yes" if tk == "C" else "no") if el() > 1500 else None)
+    bot.run(60)
+    r = json.load(open(glob.glob("data/run-*.json")[0]))
+    if espn_dies:                                                     # can't see the scores: never call the day over
+        assert open("data/status").read() == "more" and el() >= 3600
+        return
+    assert open("data/status").read() == "done" and 1500 < el() < 1800
+    assert r["day"] == "2026-12-22" and r["watched"] == [gid]
+    t = list(csv.DictReader(open(glob.glob("data/trades-*.csv")[0])))
+    assert [(x["variant"], x["team"], x["exit"]) for x in t] == [("nba_81", "Celtics", "1.0")]
+    text = bot.daily("data", "2026-12-22")
+    assert "Tuesday, December 22" in text and "**Games watched:** 1 (1 NBA)" in text and "| Celtics-Lakers | Celtics | NBA 81-95c, hold | 89c | 100c | +$" in text
+    assert "**Today: +$" in text and "Too early (1/300 trades" in text
+
+
+def test_football_longshot_uses_its_own_numbers():
+    from holds import HoldRule
+    h = HoldRule("football_longshot", CFG)
+    g = "NCAAF:d:A-B"
+    h.step(late(0, .04, 160, game=g))                                  # 78% through: too early
+    assert not h.pending
+    h.step(late(10, .04, 180, game=g)); h.step(late(14, .04, 180, game=g))
+    assert h.pos[g]["qty"] == 200 and h.pos[g]["team"] == "A"          # $10 at 5c
+    n = HoldRule("football_longshot", CFG)
+    n.step(late(0, .04, 180, game="NBA:d:A-B")); n.step(late(0, .85, 180, game="NFL:d:A-B"))
+    assert n.signals == 0 or n.pending["NFL:d:A-B"]["team"] == "B"

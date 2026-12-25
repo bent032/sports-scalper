@@ -71,6 +71,12 @@
         "NHL",
         "NCAAMB"
       ]
+    },
+    "football_longshot": {
+      "leagues": [
+        "NFL",
+        "NCAAF"
+      ]
     }
   }
 }

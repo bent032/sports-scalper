@@ -12,8 +12,10 @@ teams costs less than $1 after fees, it buys both, because one of them has to pa
 result out of 27 strategies in `backtest/`, which may be luck, so its settings are locked and only new games count.
 `other_81` is the same rule in the other leagues, for comparison. Bets still open when a run stops are settled later.
 
-It runs by itself from 11:45 AM to 12:50 AM New York time, starting at 7:15 AM on weekends. GitHub checks every half
-hour but can be late, so some games may be missed. To stop it, open the
+It runs by itself every day. A check every half hour starts it when a game is less than 3 hours away. When a run
+ends and games are left, it starts the next one. When the day's games are over it posts a report on the "Daily bot
+reports" issue, which GitHub emails to you. A day ends at 5 AM New York time at the latest. GitHub's half-hour checks can
+be late, so the first games may be missed. `football_longshot` buys NFL and college teams at 3-10c near the end, $10 a game. To stop it, open the
 Actions tab, pick this workflow and choose **Disable workflow**.
 
 Every scalping and arbitrage strategy gets its own pretend $1,000.

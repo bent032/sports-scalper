@@ -1,60 +1,93 @@
 name: Sports scalper (paper only)
+# One chain per day. A knock every half hour starts it when games are near. When a run ends and games are left, it
+# starts the next run itself. When the day's games are over, it posts the report and the chain stops.
 on:
   workflow_dispatch:
     inputs:
       minutes:
-        description: How long to run (run it while games are on; max 330)
-        default: "60"
-  # GitHub can start scheduled runs hours late, so this knocks every half hour. The "gate" job lets one run through
-  # during game hours (see window.py) and ends the others within seconds.
+        description: How long to run, in minutes (max 330). "auto" = keep going until today's games are over
+        default: "auto"
+      drill:
+        description: "Test the chain: 1 or 2 short runs in a row, then a test report. Leave empty for a normal run"
+        default: ""
   schedule:
-    - cron: "8,38 0-5,12-23 * * *"
+    - cron: "8,38 0-9,12-23 * * *"
 permissions:
   contents: write
-  actions: read
+  actions: write
+  issues: write
+env:
+  GH_TOKEN: ${{ github.token }}
 jobs:
   gate:
     runs-on: ubuntu-latest
     outputs:
-      minutes: ${{ steps.w.outputs.minutes }}
+      go: ${{ steps.g.outputs.go }}
     steps:
       - uses: actions/checkout@v4
-      - id: w
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ASKED: ${{ inputs.minutes }}
+      - id: g
         run: |
-          M=$(python3 window.py "$ASKED")
+          read -r DAY SENT < <(python3 window.py)
           BUSY=$(gh run list --workflow sports-scalper.yml --status in_progress --json databaseId --jq "[.[] | select(.databaseId < $GITHUB_RUN_ID)] | length")
-          if [ -z "$ASKED" ] && [ "$BUSY" != "0" ]; then M=0; fi
-          echo "minutes=$M, other runs going: $BUSY"
-          echo "minutes=$M" >> "$GITHUB_OUTPUT"
+          GO=yes
+          # A knock steps aside when a run is already going or the day is finished. Runs started on purpose don't.
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && { [ "$BUSY" != 0 ] || [ "$SENT" = sent ]; }; then GO=no; fi
+          echo "day $DAY is $SENT, other runs going: $BUSY, go: $GO"
+          echo "go=$GO" >> "$GITHUB_OUTPUT"
   paper:
     needs: gate
-    if: needs.gate.outputs.minutes != '0'
+    if: needs.gate.outputs.go == 'yes'
     concurrency: sports-scalper-paper
     runs-on: ubuntu-latest
     timeout-minutes: 358
+    env:
+      MINUTES: ${{ inputs.minutes || 'auto' }}
+      DRILL: ${{ inputs.drill }}
     steps:
       - uses: actions/checkout@v4
+        with: {ref: main}
       - uses: actions/setup-python@v5
         with: {python-version: "3.13"}
-      - run: pip install -r requirements.txt
+      - run: pip install -q -r requirements.txt
       - run: python -m pytest -q
+      - name: Plan
+        id: plan
+        run: |
+          KIND=knock; if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then KIND=chain; fi
+          python bot.py plan --kind $KIND | tee plan.txt
+          PLAN=$(tail -1 plan.txt | cut -d' ' -f1)
+          if [ "$MINUTES" != auto ] || [ -n "$DRILL" ]; then PLAN=go; fi
+          echo "plan=$PLAN" >> "$GITHUB_OUTPUT"
       - run: python bot.py check
+        if: steps.plan.outputs.plan == 'go'
+        continue-on-error: true          # one site being down shouldn't cost us the whole day
       - name: Paper trade
+        if: steps.plan.outputs.plan == 'go'
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
-          MINUTES: ${{ needs.gate.outputs.minutes }}
-        run: python -u bot.py run --minutes "$MINUTES"
-      - name: Save results and show the running total
-        if: always()
         run: |
-          mkdir -p results; cp data/trades-*.csv data/open-*.json results/ 2>/dev/null || true
+          M=$MINUTES; if [ "$M" = auto ]; then M=330; fi; if [ -n "$DRILL" ]; then M=1; fi
+          python -u bot.py run --minutes "$M"
+      - name: Save results
+        if: always() && steps.plan.outputs.plan != 'wait'
+        run: |
+          if [ -n "$DRILL" ]; then rm -f data/run-*.json data/trades-*.csv; fi     # a drill leaves no trace
+          mkdir -p results; for f in data/trades-*.csv data/open-*.json data/run-*.json; do if [ -e "$f" ]; then cp "$f" results/; fi; done
           python bot.py settle --data results
           { echo '```'; python bot.py report --data results; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
-          git config user.name "sports-scalper" && git config user.email "actions@users.noreply.github.com"
-          git add -A results && (git diff --cached --quiet || (git commit -m "Paper results" && git pull --rebase && git push))
+          bash .github/save.sh "Paper results"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.plan.outputs.plan == 'go'
         with: {name: "prices-${{ github.run_id }}", path: data/, if-no-files-found: ignore}
+      - name: Start the next run, or send the report
+        if: steps.plan.outputs.plan != 'wait' && (env.MINUTES == 'auto' || env.DRILL != '')
+        run: |
+          STATUS=done; if [ "${{ steps.plan.outputs.plan }}" = go ]; then STATUS=$(cat data/status); fi
+          if [ -n "$DRILL" ]; then STATUS=done; if [ "$DRILL" -gt 1 ]; then STATUS=more; fi; fi
+          if [ "$STATUS" = more ]; then
+            echo "Games are left: starting the next run"
+            if [ -n "$DRILL" ]; then gh workflow run sports-scalper.yml --ref main -f minutes=auto -f drill=$((DRILL - 1))
+            else gh workflow run sports-scalper.yml --ref main -f minutes=auto; fi
+          else
+            bash .github/send_report.sh
+          fi
