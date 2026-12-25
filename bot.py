@@ -61,6 +61,8 @@ def check():
                 print(" ", g, sc.get(g, {}).get("state", ""))
                 for tm, tk in games[g].items():
                     print(f"    {tm:<15} Kalshi {kb.get(tk)}   Polymarket.com {pb.get(pm[g][tm])}" + (f"   Polymarket US {ub[0].get(tm)}" if PUS_LEAGUES else ""))
+    if feeds.PUS_LOG:
+        print("\nPolymarket US answers:", dict(feeds.PUS_LOG))
     print("\nSportsbook key:", "set" if os.environ.get("ODDS_API_KEY") else "not set (optional)")
     if ok and not total:
         ok = False
@@ -71,6 +73,14 @@ def check():
 
 def pus_age(book, now):
     return round(max(now - book[1], 0), 1) if book and book[1] else None
+
+
+def pus_turn(games, ordering, asked, most=2):
+    """Polymarket US cuts us off when asked too often, so ask about two games per check: games with an order
+    in progress first, then whichever has waited longest."""
+    turn = sorted(games, key=lambda g: (g not in ordering, asked.get(g, 0)))[:most]
+    asked.update({g: time.time() for g in turn})
+    return turn
 
 
 def engines(on_trade=None):
@@ -115,7 +125,7 @@ def run(minutes):
     mult = {lg: m if m is not None else 1.0 for lg, m in mult.items()}
     next_find = next_book = next_beat = 0
     next_score = {}
-    end, ticks = time.time() + minutes * 60, 0
+    end, ticks, asked = time.time() + minutes * 60, 0, {}
     pool = ThreadPoolExecutor(12)
     try:
         while time.time() < end:
@@ -155,7 +165,9 @@ def run(minutes):
                 # Fetch both platforms at the same moment, so a gap is real and not just a timing difference.
                 f1 = pool.submit(attempt, "Kalshi books", feeds.kalshi_books, [x for g in watch for x in kal[g].values()], POOL2)
                 f2 = pool.submit(attempt, "Polymarket books", feeds.poly_books, [x for g in watch if g in pm for x in pm[g].values()])
-                ub = feeds.pus_books({g: us[g] for g in watch if g in us}, POOL3)
+                turn = pus_turn([g for g in watch if g in us and g in live],
+                                {g for e in es if isinstance(e, ArbEngine) for g in e.pending}, asked)
+                ub = feeds.pus_books({g: us[g] for g in turn}, POOL3)
                 kb, pb, now = f1.result(), f2.result() or {}, time.time()
                 if kb is not None and now - t0 < 10:
                     for g in watch:

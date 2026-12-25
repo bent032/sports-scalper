@@ -374,3 +374,11 @@ def test_relisted_polymarket_us_market_uses_newest_version():
     ev = {"markets": [mk("aec-nba-phi-lal-2026-12-25-v2"), mk("aec-nba-phi-lal-2026-12-25"), mk("aec-nba-phi-lal-2026-12-25-1h")]}
     gid, m = feeds.parse_pus_event("NBA", ev)
     assert gid == "NBA:2026-12-25:76ers-Lakers" and m == dict(slug="aec-nba-phi-lal-2026-12-25-v2", long="76ers", short="Lakers")
+
+
+def test_polymarket_us_games_take_turns():
+    asked = {}
+    a = bot.pus_turn(["g1", "g2", "g3", "g4"], set(), asked)
+    b = bot.pus_turn(["g1", "g2", "g3", "g4"], set(), asked)
+    assert set(a) | set(b) == {"g1", "g2", "g3", "g4"}
+    assert bot.pus_turn(["g1", "g2", "g3", "g4"], {"g4"}, asked)[0] == "g4"
