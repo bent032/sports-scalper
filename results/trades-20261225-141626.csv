@@ -1,0 +1,2 @@
+variant,game,team,opened,closed,qty,entry,exit,fees,pnl,expected_edge,why
+gap_only,NFL:2026-12-25:Bears-Packers,Bears,1798227766.8,1798227769.8,42,0.47,0.45,1.47,-2.31,0.0151,gap closed
