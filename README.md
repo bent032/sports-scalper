@@ -41,7 +41,7 @@ if sportsbooks strongly disagree. Free keys run out quickly; live odds there ref
 ## Rules (all in config.json)
 - **Buy** only if the profit left after both fees and the spread is at least 1c per contract, Polymarket moved
   3c+ within 45 seconds, and Kalshi has followed less than half of that move.
-- **Scanning:** Kalshi and Polymarket.com are checked about 4 times a second, slower if they ask for it. Polymarket US
+- **Scanning:** Kalshi and Polymarket.com are checked 4 to 5 times a second, slower if they ask for it. Polymarket US
   allows far fewer requests, so its games take turns.
 - **Delay:** every order waits 3 seconds (1 second in `standard_1s`), then fills only if the price is still there, up to the size on offer.
 - **Sell** when the gap closes, Polymarket falls 5c below the buy price, or after 3 minutes.

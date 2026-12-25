@@ -400,12 +400,12 @@ def test_speed_slows_down_when_told_and_recovers(monkeypatch):
         raise requests.HTTPError(response=r)
     monkeypatch.setattr(feeds, "poly_books", lambda t: {})
     monkeypatch.setattr(feeds, "kalshi_books", no)
-    assert sp.gap == .25 and sp.fetch([], [])[0] is None
-    assert sp.gap >= .49 and sp.errors["Kalshi 429"] == 1
+    assert sp.gap == CFG["poll_seconds"] and sp.fetch([], [])[0] is None
+    assert sp.gap >= .45 and sp.errors["Kalshi 429"] == 1
     monkeypatch.setattr(feeds, "kalshi_books", lambda t, p: {})
     for _ in range(60):
         sp.fetch([], [])
-    assert sp.gap == .25
+    assert sp.gap == CFG["poll_seconds"]
 
 
 def test_order_is_not_confirmed_by_a_copy_from_before_it():

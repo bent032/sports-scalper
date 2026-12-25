@@ -6,7 +6,7 @@
     "NCAAMB"
   ],
   "use_polymarket_us": true,
-  "poll_seconds": 0.25,
+  "poll_seconds": 0.2,
   "starting_balance": 1000,
   "stake_pct": 0.02,
   "daily_loss_halt_pct": 0.15,
