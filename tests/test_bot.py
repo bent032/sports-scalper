@@ -333,3 +333,13 @@ def test_open_bets_are_carried_over_and_settled_once(tmp_path, monkeypatch, caps
     rows = list(csv.DictReader(open(tmp_path / "trades-carried-1.csv")))
     assert [float(r["exit"]) for r in rows] == [1, 0, 1] and not (tmp_path / "open-1.json").exists()
     assert float(rows[0]["pnl"]) == pytest.approx(58 * .14 - .49)
+
+
+def test_automatic_runs_only_cover_game_hours():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from window import minutes
+    at = lambda *a: minutes(datetime(2026, 12, *a, tzinfo=ZoneInfo("America/New_York")))
+    assert at(23, 15, 0) == 0 and at(23, 19, 23) == 327 and at(23, 18, 40) == 330
+    assert at(25, 12, 23) == 330 and at(25, 9, 0) == 0          # Friday afternoon counts, morning doesn't
+    assert at(24, 0, 20) == 30 and at(24, 0, 46) == 0 and at(24, 5, 0) == 0

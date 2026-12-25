@@ -5,15 +5,34 @@ on:
       minutes:
         description: How long to run (run it while games are on; max 330)
         default: "60"
-  # Runs by itself (times are UTC; GitHub often starts late):
+  # GitHub can start scheduled runs hours late, so this knocks every hour. The "gate" job lets one run through
+  # during game hours (see window.py) and ends the others within seconds.
   schedule:
-    - cron: "5 0 * * *"          # every night, 7:05 PM New York winter time
-    - cron: "5 17 * * 5,6,0"     # Fri, Sat, Sun afternoons, 12:05 PM
+    - cron: "23 0-5,15-23 * * *"
 permissions:
   contents: write
-concurrency: sports-scalper-${{ github.ref }}
+  actions: read
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      minutes: ${{ steps.w.outputs.minutes }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: w
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASKED: ${{ inputs.minutes }}
+        run: |
+          M=$(python3 window.py "$ASKED")
+          BUSY=$(gh run list --workflow sports-scalper.yml --status in_progress --json databaseId --jq "[.[] | select(.databaseId < $GITHUB_RUN_ID)] | length")
+          if [ -z "$ASKED" ] && [ "$BUSY" != "0" ]; then M=0; fi
+          echo "minutes=$M, other runs going: $BUSY"
+          echo "minutes=$M" >> "$GITHUB_OUTPUT"
   paper:
+    needs: gate
+    if: needs.gate.outputs.minutes != '0'
+    concurrency: sports-scalper-paper
     runs-on: ubuntu-latest
     timeout-minutes: 358
     steps:
@@ -26,7 +45,7 @@ jobs:
       - name: Paper trade
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
-          MINUTES: ${{ inputs.minutes || '330' }}
+          MINUTES: ${{ needs.gate.outputs.minutes }}
         run: python -u bot.py run --minutes "$MINUTES"
       - name: Save results and show the running total
         if: always()

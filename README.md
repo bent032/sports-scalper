@@ -11,7 +11,8 @@ teams costs less than $1 after fees, it buys both, because one of them has to pa
 result out of 27 strategies in `backtest/`, which may be luck, so its settings are locked and only new games count.
 `other_81` is the same rule in the other leagues, for comparison. Bets still open when a run stops are settled later.
 
-It runs by itself every night at about 7 PM New York time, plus Friday to Sunday afternoons. To stop it, open the
+It runs by itself from about 6:30 PM to 12:50 AM New York time, and from about noon on Friday to Sunday. GitHub
+checks every hour but can be late, so some games may be missed. To stop it, open the
 Actions tab, pick this workflow and choose **Disable workflow**.
 
 Every scalping and arbitrage strategy gets its own pretend $1,000.
