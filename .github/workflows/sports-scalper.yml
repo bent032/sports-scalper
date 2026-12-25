@@ -1,6 +1,6 @@
 name: Sports scalper (paper only)
 # One chain per day. A knock every half hour starts it when games are near. When a run ends and games are left, it
-# starts the next run itself. When the day's games are over, it posts the report and the chain stops.
+# starts the next run itself. When the day's games are over, it saves the report and the chain stops.
 on:
   workflow_dispatch:
     inputs:
@@ -15,7 +15,6 @@ on:
 permissions:
   contents: write
   actions: write
-  issues: write
 env:
   GH_TOKEN: ${{ github.token }}
 jobs:
@@ -79,7 +78,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && steps.plan.outputs.plan == 'go'
         with: {name: "prices-${{ github.run_id }}", path: data/, if-no-files-found: ignore}
-      - name: Start the next run, or send the report
+      - name: Start the next run, or save the report
         if: steps.plan.outputs.plan != 'wait' && (env.MINUTES == 'auto' || env.DRILL != '')
         run: |
           STATUS=done; if [ "${{ steps.plan.outputs.plan }}" = go ]; then STATUS=$(cat data/status); fi

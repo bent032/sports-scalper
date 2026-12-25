@@ -13,8 +13,8 @@ result out of 27 strategies in `backtest/`, which may be luck, so its settings a
 `other_81` is the same rule in the other leagues, for comparison. Bets still open when a run stops are settled later.
 
 It runs by itself every day. A check every half hour starts it when a game is less than 3 hours away. When a run
-ends and games are left, it starts the next one. When the day's games are over it posts a report on the "Daily bot
-reports" issue, which GitHub emails to you. A day ends at 5 AM New York time at the latest. GitHub's half-hour checks can
+ends and games are left, it starts the next one. When the day's games are over it saves a report in
+`results/reports/`. A day ends at 5 AM New York time at the latest. GitHub's half-hour checks can
 be late, so the first games may be missed. `football_longshot` buys NFL and college teams at 3-10c near the end, $10 a game. To stop it, open the
 Actions tab, pick this workflow and choose **Disable workflow**.
 
