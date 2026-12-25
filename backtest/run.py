@@ -4,7 +4,7 @@ from collections import defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from strategies import ALL, MAKER
 
-LENGTH = dict(NBA=145, NCAAMB=125, NHL=155, NFL=190)
+LENGTH = dict(NBA=145, NCAAMB=125, NHL=155, NFL=190, NCAAF=205)
 
 
 class View:

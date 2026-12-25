@@ -3,7 +3,10 @@
     "NFL",
     "NBA",
     "NHL",
-    "NCAAMB"
+    "NCAAMB",
+    "NCAAF",
+    "EPL",
+    "MLB"
   ],
   "use_polymarket_us": true,
   "poll_seconds": 0.2,

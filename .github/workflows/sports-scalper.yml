@@ -5,10 +5,10 @@ on:
       minutes:
         description: How long to run (run it while games are on; max 330)
         default: "60"
-  # GitHub can start scheduled runs hours late, so this knocks every hour. The "gate" job lets one run through
+  # GitHub can start scheduled runs hours late, so this knocks every half hour. The "gate" job lets one run through
   # during game hours (see window.py) and ends the others within seconds.
   schedule:
-    - cron: "23 0-5,15-23 * * *"
+    - cron: "8,38 0-5,12-23 * * *"
 permissions:
   contents: write
   actions: read

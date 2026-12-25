@@ -8,7 +8,7 @@ import feeds
 from feeds import S, KALSHI, GAMMA, ESPN, ESPN_PATH, ET
 
 DAYS = int(os.environ.get("DAYS", 75))
-LEAGUES = ["NFL", "NBA", "NHL", "NCAAMB"]
+LEAGUES = os.environ.get("LEAGUES", "NFL,NBA,NHL,NCAAMB,NCAAF").split(",")
 OUT = "history.jsonl.gz"
 BUDGET = float(os.environ.get("BUDGET", 22)) * 60       # stop downloading after this long and use what we have
 seen, lock, slot = Counter(), threading.Lock(), {}
@@ -46,12 +46,12 @@ def ts(iso):
 
 def espn(lg, pool):
     days = [(datetime.now(ET) - timedelta(days=d)).strftime("%Y%m%d") for d in range(DAYS + 1)]
-    extra = dict(groups=50, limit=400) if lg == "NCAAMB" else {}
+    extra = feeds.ESPN_EXTRA.get(lg, {})
     out = {}
     pages = list(pool.map(lambda d: get(ESPN.format(ESPN_PATH[lg]), dates=d, **extra), days))
     for d in pages:
-        for t in [x["team"] for ev in d.get("events", []) for x in ev["competitions"][0]["competitors"]] if lg == "NCAAMB" else []:
-            feeds.learn(t)
+        for t in [x["team"] for ev in d.get("events", []) for x in ev["competitions"][0]["competitors"]] if lg in feeds.GROUP else []:
+            feeds.learn(lg, t)
     for d in pages:
         g = feeds.parse_espn(lg, d)
         st = {}
@@ -84,7 +84,7 @@ def kalshi(lg):
 
 
 def poly(lg):
-    if lg not in feeds.POLY_TAG:
+    if lg not in ("NFL", "NBA", "NHL"):
         return {}
     since, out = (datetime.now(timezone.utc) - timedelta(days=DAYS)).strftime("%Y-%m-%dT00:00:00Z"), {}
     for off in range(0, 5000, 100):

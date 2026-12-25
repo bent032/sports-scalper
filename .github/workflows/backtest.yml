@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       days: {description: How many days back, default: "75"}
+      leagues: {description: Which leagues, default: "NFL,NBA,NHL,NCAAMB,NCAAF"}
 jobs:
   backtest:
     runs-on: ubuntu-latest
@@ -16,9 +17,9 @@ jobs:
         id: c
         with:
           path: history.jsonl.gz
-          key: "history-${{ inputs.days }}-${{ hashFiles('backtest/fetch.py') }}"
+          key: "history-${{ inputs.days }}-${{ inputs.leagues }}-${{ hashFiles('backtest/fetch.py') }}"
       - if: steps.c.outputs.cache-hit != 'true'
-        env: {DAYS: "${{ inputs.days }}"}
+        env: {DAYS: "${{ inputs.days }}", LEAGUES: "${{ inputs.leagues }}"}
         run: python -u backtest/fetch.py
       - run: |
           python backtest/run.py > out.txt; cat out.txt

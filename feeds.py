@@ -4,7 +4,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import requests
-from teams import learn, team
+from teams import DRAW, GROUP, learn, team
 
 KALSHI = "https://external-api.kalshi.com/trade-api/v2"
 GAMMA = "https://gamma-api.polymarket.com"
@@ -13,10 +13,12 @@ CLOB = "https://clob.polymarket.com"
 ESPN = "https://site.api.espn.com/apis/site/v2/sports/{}/scoreboard"
 ODDS = "https://api.the-odds-api.com/v4/sports/{}/odds/"
 ESPN_PATH = {"NBA": "basketball/nba", "NFL": "football/nfl", "NHL": "hockey/nhl",
-             "NCAAMB": "basketball/mens-college-basketball"}
+             "NCAAMB": "basketball/mens-college-basketball", "NCAAF": "football/college-football",
+             "EPL": "soccer/eng.1", "MLB": "baseball/mlb"}
+ESPN_EXTRA = {"NCAAMB": dict(groups=50, limit=400), "NCAAF": dict(groups=80, limit=300)}     # all schools, not just ranked
 ODDS_KEY = {"NBA": "basketball_nba", "NFL": "americanfootball_nfl", "NHL": "icehockey_nhl",
-            "NCAAMB": "basketball_ncaab"}
-POLY_TAG = {"NBA": 745, "NFL": 450, "NHL": 899}
+            "NCAAMB": "basketball_ncaab", "NCAAF": "americanfootball_ncaaf", "MLB": "baseball_mlb"}
+POLY_TAG = {"NBA": 745, "NFL": 450, "NHL": 899, "NCAAF": 100351, "EPL": 82, "MLB": 100381}
 POLY_SERIES = {"NCAAMB": 10470}          # college games are missing from /markets, so these use /events
 ET = ZoneInfo("America/New_York")
 S = requests.Session()
@@ -59,16 +61,17 @@ def parse_kalshi_event(league, ev):
     date = datetime.strptime(m[1].title(), "%y%b%d").date().isoformat()
     tick = {}
     for mk in ev.get("markets") or []:
-        t = team(league, mk.get("yes_sub_title") if league == "NCAAMB" else mk["ticker"].rsplit("-", 1)[-1])
+        end = mk["ticker"].rsplit("-", 1)[-1]
+        t = DRAW if league == "EPL" and end == "TIE" else team(league, mk.get("yes_sub_title") if league in GROUP else end)
         if t:
             tick[t] = mk["ticker"]
-    if len(tick) != 2:
+    if len(tick) != (3 if league == "EPL" else 2):
         return None
-    return game_id(league, date, tick), tick
+    return game_id(league, date, [t for t in tick if t != DRAW]), tick
 
 
 def kalshi_games(league):
-    games, bad, cursor = {}, [], None
+    games, bad, twice, cursor = {}, [], set(), None
     while True:
         p = dict(series_ticker=f"KX{league}GAME", status="open", with_nested_markets="true", limit=200)
         if cursor:
@@ -76,13 +79,15 @@ def kalshi_games(league):
         d = get(f"{KALSHI}/events", **p)
         for ev in d.get("events", []):
             g = parse_kalshi_event(league, ev)
-            if g:
+            if g and g[0] not in games:
                 games[g[0]] = g[1]
-            else:
+            else:                                  # unreadable, or a doubleheader: the same teams twice in a day
                 bad.append(ev.get("event_ticker"))
+                if g:
+                    twice.add(g[0])
         cursor = d.get("cursor")
         if not cursor:
-            return games, bad
+            return {g: t for g, t in games.items() if g not in twice}, bad
 
 
 def fee_multiplier(league):
@@ -140,6 +145,19 @@ def parse_poly_market(league, mk):
     return game_id(league, m[1], names), dict(zip(names, toks))
 
 
+def parse_poly_soccer(league, markets):
+    """Soccer has three yes/no markets per game: home, away and draw. All three must be readable."""
+    by = {}
+    for mk in markets:
+        m = re.match(r"^([a-z0-9]+-[a-z0-9]+-[a-z0-9]+-(\d{4}-\d\d-\d\d))-[a-z0-9]+$", mk.get("slug") or "")
+        title, outs, toks = mk.get("groupItemTitle") or "", _j(mk.get("outcomes")), _j(mk.get("clobTokenIds"))
+        if m and "Yes" in outs and len(outs) == len(toks):
+            t = DRAW if title.startswith("Draw") else team(league, title)
+            by.setdefault((m[1], m[2]), {})[t] = toks[outs.index("Yes")]
+    return {game_id(league, d, [t for t in g if t != DRAW]): g for (_, d), g in by.items()
+            if len(g) == 3 and None not in g and DRAW in g}
+
+
 def poly_games(leagues):
     # /markets where possible: one event can carry 2 MB of side bets, one market about 6 KB.
     out = {}
@@ -153,12 +171,18 @@ def poly_games(leagues):
                 if len(evs) < 20:
                     break
             continue
+        soccer = []
         for off in range(0, 2000, 100):
             page = get(f"{GAMMA}/markets", sports_market_types="moneyline", tag_id=POLY_TAG[lg],
                        closed="false", limit=100, offset=off)
-            out.update(filter(None, (parse_poly_market(lg, m) for m in page)))
+            if lg == "EPL":
+                soccer += page
+            else:
+                out.update(filter(None, (parse_poly_market(lg, m) for m in page)))
             if len(page) < 100:
                 break
+        if lg == "EPL":
+            out.update(parse_poly_soccer(lg, soccer))
     return out
 
 
@@ -260,9 +284,9 @@ def parse_espn(league, d):
     out = {}
     for ev in d.get("events", []):
         c = ev["competitions"][0]
-        if league == "NCAAMB":
+        if league in GROUP:
             for x in c["competitors"]:
-                learn(x["team"])
+                learn(league, x["team"])
         sc = {team(league, x["team"].get("displayName")): x.get("score") for x in c["competitors"]}
         if None in sc or len(sc) != 2:
             continue
@@ -278,8 +302,15 @@ def scores(league):
     days = [now] + ([now - timedelta(days=1)] if now.hour < 5 else [])
     for d in days:
         out.update(parse_espn(league, get(ESPN.format(ESPN_PATH[league]), dates=d.strftime("%Y%m%d"),
-                                          **(dict(groups=50, limit=400) if league == "NCAAMB" else {}))))
+                                          **ESPN_EXTRA.get(league, {}))))
     return out
+
+
+def learn_names(league, days=3):
+    """Read the next few days' schedule, only to learn how ESPN spells the teams."""
+    for i in range(days):
+        d = (datetime.now(ET) + timedelta(days=i)).strftime("%Y%m%d")
+        parse_espn(league, get(ESPN.format(ESPN_PATH[league]), dates=d, **ESPN_EXTRA.get(league, {})))
 
 
 # ---------- Sportsbooks (optional) ----------

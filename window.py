@@ -6,8 +6,8 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 END = 50                    # stop at 12:50 AM New York time
-EVENING = 18 * 60 + 30      # weekdays start at 6:30 PM
-MIDDAY = 11 * 60 + 45       # Friday to Sunday start at 11:45 AM
+MIDDAY = 11 * 60 + 45       # start at 11:45 AM: bowl games, weekday soccer
+MORNING = 7 * 60 + 15       # Saturday and Sunday start at 7:15 AM: English soccer
 
 
 def minutes(now):
@@ -15,7 +15,7 @@ def minutes(now):
     m = now.hour * 60 + now.minute
     if m < END:
         left = END - m
-    elif m >= (MIDDAY if now.weekday() >= 4 else EVENING):
+    elif m >= (MORNING if now.weekday() >= 5 else MIDDAY):
         left = 24 * 60 + END - m
     else:
         return 0

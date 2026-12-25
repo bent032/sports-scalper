@@ -265,7 +265,7 @@ def test_no_code_can_place_an_order():
 
 def test_college_names_match_across_sites():
     import teams
-    teams.COLLEGE.clear()
+    teams.LEARNED["college"].clear()
     mk = lambda loc, name, short: {"team": dict(location=loc, name=name, displayName=f"{loc} {name}", shortDisplayName=short), "score": "1"}
     d = lambda a, b: {"date": "2026-12-23T03:00Z", "status": {"type": {"state": "in"}}, "competitions": [{"competitors": [a, b]}]}
     e = feeds.parse_espn("NCAAMB", {"events": [
@@ -279,7 +279,7 @@ def test_college_names_match_across_sites():
     assert k[0] == p[0] == list(e)[0]
     assert team("NCAAMB", "Seattle") == team("NCAAMB", "Seattle Redhawks") == "Seattle U"
     assert team("NCAAMB", "Nowhere Tech") is None
-    teams.learn(dict(location="Seattle", name="Others", displayName="Seattle Others"))
+    teams.learn("NCAAMB", dict(location="Seattle", name="Others", displayName="Seattle Others"))
     assert team("NCAAMB", "Seattle") is None                               # two schools, one name: don't guess
 
 
@@ -350,8 +350,9 @@ def test_automatic_runs_only_cover_game_hours():
     from zoneinfo import ZoneInfo
     from window import minutes
     at = lambda *a: minutes(datetime(2026, 12, *a, tzinfo=ZoneInfo("America/New_York")))
-    assert at(23, 15, 0) == 0 and at(23, 19, 23) == 327 and at(23, 18, 40) == 330
+    assert at(23, 10, 0) == 0 and at(23, 15, 0) == 330 and at(23, 19, 23) == 327 and at(23, 18, 40) == 330
     assert at(25, 12, 23) == 330 and at(25, 9, 0) == 0          # Friday afternoon counts, morning doesn't
+    assert at(26, 7, 38) == 330 and at(26, 6, 0) == 0           # Saturday morning soccer
     assert at(24, 0, 20) == 30 and at(24, 0, 46) == 0 and at(24, 5, 0) == 0
 
 
@@ -422,3 +423,51 @@ def test_recordings_survive_a_cut_off_file(tmp_path):
         f.write('{"t": 1}\n' * 5000)
     p.write_bytes(p.read_bytes()[:-20])
     assert 0 < len(list(feeds.recording(str(p)))) <= 5000
+
+
+def test_soccer_has_three_outcomes():
+    import teams
+    teams.LEARNED["EPL"].clear()
+    mk = lambda loc, short: {"team": dict(location=loc, name=loc, displayName=loc, shortDisplayName=short), "score": "0"}
+    e = feeds.parse_espn("EPL", {"events": [
+        {"date": "2026-12-26T15:00Z", "status": {"type": {"state": "in"}}, "competitions": [{"competitors": [mk(*a), mk(*b)]}]}
+        for a, b in [(("Aston Villa", "Aston Villa"), ("Leeds United", "Leeds")),
+                     (("Tottenham Hotspur", "Spurs"), ("AFC Bournemouth", "Bournemouth"))]]})
+    k = feeds.parse_kalshi_event("EPL", {"event_ticker": "KXEPLGAME-26DEC26AVLLEE", "markets": [
+        {"ticker": "KXEPLGAME-26DEC26AVLLEE-" + a, "yes_sub_title": b} for a, b in (("AVL", "Aston Villa"), ("LEE", "Leeds United"), ("TIE", "Tie"))]})
+    pm = lambda s, title, i: {"slug": s, "groupItemTitle": title, "outcomes": '["Yes", "No"]', "clobTokenIds": f'["y{i}","n{i}"]'}
+    p = feeds.parse_poly_soccer("EPL", [
+        pm("epl-ast-lee-2026-12-26-ast", "Aston Villa FC", 1), pm("epl-ast-lee-2026-12-26-draw", "Draw (Aston Villa FC vs. Leeds United FC)", 2),
+        pm("epl-ast-lee-2026-12-26-lee", "Leeds United FC", 3), pm("epl-tot-bou-2026-12-26-tot", "Tottenham Hotspur FC", 4)])
+    gid = "EPL:2026-12-26:Aston Villa-Leeds United"
+    assert k == (gid, {"Aston Villa": "KXEPLGAME-26DEC26AVLLEE-AVL", "Leeds United": "KXEPLGAME-26DEC26AVLLEE-LEE", "Draw": "KXEPLGAME-26DEC26AVLLEE-TIE"})
+    assert p == {gid: {"Aston Villa": "y1", "Draw": "y2", "Leeds United": "y3"}} and gid in e       # Spurs game incomplete: skipped
+    assert team("EPL", "Tottenham") == "Tottenham Hotspur" and team("EPL", "Bournemouth") == "AFC Bournemouth"
+
+
+def three(t, h, ref_h):
+    b = lambda x: dict(bid=x, ask=round(x + .01, 2), bid_sz=500, ask_sz=500)
+    m = lambda x: dict(mid=x, spread=.01)
+    return dict(t=t, game="EPL:d:H-A", live=True, mult=1.0, kalshi={"H": b(h), "A": b(.24), "Draw": b(.25)},
+                ref={"H": m(ref_h), "A": m(.2), "Draw": m(.2)})
+
+
+def test_scalper_trades_soccer_and_two_team_arbitrage_stays_out():
+    snaps = [three(0, .50, .505), three(2, .50, .505), three(4, .50, .62), three(7, .50, .62)]
+    e = play(snaps)
+    assert e.pos["EPL:d:H-A"]["team"] == "H"
+    e.step(dict(t=99, game="EPL:d:H-A", result="Draw"))
+    assert e.trades[0]["exit"] == 0                                        # a draw loses a bet on the home team
+    k = KalshiArb(CFG)
+    for s in snaps:
+        k.step(s)
+    assert k.signals == 0 and k.gaps["before fees"] == 0
+
+
+def test_baseball_names_and_doubleheaders(monkeypatch):
+    from teams import NAMES
+    assert len(NAMES["MLB"]) == 30 and team("MLB", "Boston Red Sox") == "Red Sox" and team("MLB", "CWS") == "White Sox"
+    ev = lambda n, a, b: {"event_ticker": f"KXMLBGAME-27APR10{n}{a}{b}", "markets": [{"ticker": f"KXMLBGAME-27APR10{n}{a}{b}-{x}"} for x in (a, b)]}
+    monkeypatch.setattr(feeds, "get", lambda *a, **k: {"events": [ev("1310", "BOS", "NYY"), ev("1905", "BOS", "NYY"), ev("1905", "SF", "LAD")]})
+    games, bad = feeds.kalshi_games("MLB")
+    assert list(games) == ["MLB:2027-04-10:Dodgers-Giants"]                 # same teams twice in a day: can't tell them apart

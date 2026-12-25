@@ -1,6 +1,7 @@
 # Sports scalper and arbitrage bot (paper only)
 
-Watches live NFL, NBA, NHL and men's college basketball games. When Polymarket's price jumps and Kalshi hasn't caught up yet, it
+Watches live NFL, NBA, NHL, men's college basketball, college football and English Premier League games.
+Baseball is set up too and starts when its season does. When Polymarket's price jumps and Kalshi hasn't caught up yet, it
 "buys" on Kalshi with fake money and "sells" once the gap closes. It has no login and no code that can place
 a real order.
 
@@ -11,8 +12,8 @@ teams costs less than $1 after fees, it buys both, because one of them has to pa
 result out of 27 strategies in `backtest/`, which may be luck, so its settings are locked and only new games count.
 `other_81` is the same rule in the other leagues, for comparison. Bets still open when a run stops are settled later.
 
-It runs by itself from about 6:30 PM to 12:50 AM New York time, and from about noon on Friday to Sunday. GitHub
-checks every hour but can be late, so some games may be missed. To stop it, open the
+It runs by itself from 11:45 AM to 12:50 AM New York time, starting at 7:15 AM on weekends. GitHub checks every half
+hour but can be late, so some games may be missed. To stop it, open the
 Actions tab, pick this workflow and choose **Disable workflow**.
 
 Every scalping and arbitrage strategy gets its own pretend $1,000.
@@ -59,7 +60,8 @@ postponed game differently.
 
 **Two Polymarkets:** polymarket.com (international) is only a price signal here, because US residents can't trade there.
 
-**College games:** names differ between sites, so the bot learns them from ESPN and skips any it can't match for sure.
+**College and soccer games:** names differ between sites, so the bot learns them from ESPN and skips any it can't match
+for sure. Soccer has three outcomes (home, away, draw), so only the scalpers trade it.
 
 Four scalper versions run side by side: `standard`, `standard_1s` (faster orders), `picky` (needs bigger gaps) and `gap_only` (buys any gap, no
 "who moved first" check; it is there for comparison).

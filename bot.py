@@ -9,7 +9,7 @@ from holds import HoldRule, finished
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, "config.json")))
-PUS_LEAGUES = [x for x in CFG["leagues"] if x != "NCAAMB"] if CFG["use_polymarket_us"] else []
+PUS_LEAGUES = [x for x in CFG["leagues"] if x in ("NFL", "NBA", "NHL")] if CFG["use_polymarket_us"] else []
 NAMES = [*CFG["hold_rules"], *CFG["variants"], "kalshi_arb"] + (["two_app_arb"] if PUS_LEAGUES else [])
 FIELDS = "variant game team opened closed qty entry exit fees pnl expected_edge why".split()
 
@@ -25,7 +25,8 @@ def attempt(label, fn, *a):
 def check():
     """Phase 1: can we reach every feed, and do the games line up?"""
     ok, total = True, 0
-    attempt("ESPN college teams", feeds.scores, "NCAAMB")            # teaches the bot the college names
+    for lg in filter(feeds.GROUP.get, CFG["leagues"]):
+        attempt(f"ESPN {lg} teams", feeds.learn_names, lg)
     pm = {}
     for lg in CFG["leagues"]:
         r = attempt(f"Polymarket {lg}", feeds.poly_games, [lg])
@@ -50,8 +51,8 @@ def check():
                   f"matched: {len(both)}{f' (also on Polymarket US: {sum(g in us for g in both)})' if PUS_LEAGUES else ''} | ESPN today {len(sc)} ({sum(x['state'] == 'in' for x in sc.values())} live) | fee x{mult}")
             if us and lg in PUS_LEAGUES and both and not any(g in us for g in both):
                 print(f"  ! Polymarket US answered, but none of its {lg} games were recognized. Its listings may have changed.")
-            if bad and lg == "NCAAMB":
-                print(f"  {len(bad)} other Kalshi college games skipped (not playing today, or a name that didn't match): {bad[:8]}")
+            if bad and lg in feeds.GROUP:
+                print(f"  {len(bad)} other Kalshi games skipped (more than 3 days away, or a name that didn't match): {bad[:8]}")
             elif bad:
                 print("  could not read these Kalshi events:", bad[:5])
             for g in [g for g in both if g in sc][:4] or both[:2]:
@@ -90,8 +91,8 @@ def engines(on_trade=None):
 
 def discover(kal, pm, us):
     """Refresh the list of games. Runs in the background, so price checks don't pause for it."""
-    if "NCAAMB" in CFG["leagues"]:
-        attempt("ESPN college teams", feeds.scores, "NCAAMB")
+    for lg in filter(feeds.GROUP.get, CFG["leagues"]):
+        attempt(f"ESPN {lg} teams", feeds.learn_names, lg)
     for lg in CFG["leagues"]:
         r = attempt(f"Kalshi {lg}", feeds.kalshi_games, lg)
         if r:
@@ -199,8 +200,8 @@ def run(minutes):
         while time.time() < end:
             t0 = time.time()
             every("games", 1800, discover, kal, pm, us)
-            for lg in CFG["leagues"]:              # who is playing right now (the college page is big: every 30 s)
-                a = every(f"scores {lg}", 30 if lg == "NCAAMB" else 10, attempt, f"ESPN {lg}", feeds.scores, lg)
+            for lg in CFG["leagues"]:              # who is playing right now (the college pages are big: every 30 s)
+                a = every(f"scores {lg}", 30 if lg in feeds.ESPN_EXTRA else 10, attempt, f"ESPN {lg}", feeds.scores, lg)
                 if a:                              # no answer from the score feed: treat the league as not live
                     sc = {g: v for g, v in sc.items() if not g.startswith(lg + ":")} | (a[0] or {})
             live = [g for g, v in sc.items() if v["state"] == "in" and g in kal]
@@ -215,7 +216,7 @@ def run(minutes):
                         for e in es:
                             e.step(s)
             if live and os.environ.get("ODDS_API_KEY"):
-                for lg in {g.split(":")[0] for g in live}:
+                for lg in {g.split(":")[0] for g in live} & set(feeds.ODDS_KEY):
                     a = every(f"sportsbooks {lg}", CFG["sportsbook_poll_seconds"], attempt, "sportsbooks", feeds.sportsbook_odds, lg)
                     bk.update((a and a[0]) or {})
             mine = [g for g in live if g in us]
