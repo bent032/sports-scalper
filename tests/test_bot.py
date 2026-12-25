@@ -192,6 +192,13 @@ def test_full_run_on_fake_internet_then_replay_matches(tmp_path, monkeypatch, bu
     monkeypatch.setattr(bot.time, "time", lambda: clock["t"])
     monkeypatch.setattr(bot.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + max(s, .1)))
     monkeypatch.setattr(feeds, "_bulk_ok", True)
+
+    class Now:                                                       # background jobs finish at once
+        def __init__(self, fn, *a):
+            self.value = fn(*a)
+        done = staticmethod(lambda: True)
+        result = lambda self: self.value
+    monkeypatch.setattr(bot, "background", Now)
     since = lambda: clock["t"] - 1_800_000_000
 
     def book(tk):
@@ -382,3 +389,36 @@ def test_polymarket_us_games_take_turns():
     b = bot.pus_turn(["g1", "g2", "g3", "g4"], set(), asked)
     assert set(a) | set(b) == {"g1", "g2", "g3", "g4"}
     assert bot.pus_turn(["g1", "g2", "g3", "g4"], {"g4"}, asked)[0] == "g4"
+
+
+def test_speed_slows_down_when_told_and_recovers(monkeypatch):
+    import requests
+    sp, r = bot.Speed(), requests.Response()
+    r.status_code = 429
+
+    def no(*a):
+        raise requests.HTTPError(response=r)
+    monkeypatch.setattr(feeds, "poly_books", lambda t: {})
+    monkeypatch.setattr(feeds, "kalshi_books", no)
+    assert sp.gap == .25 and sp.fetch([], [])[0] is None
+    assert sp.gap >= .49 and sp.errors["Kalshi 429"] == 1
+    monkeypatch.setattr(feeds, "kalshi_books", lambda t, p: {})
+    for _ in range(60):
+        sp.fetch([], [])
+    assert sp.gap == .25
+
+
+def test_order_is_not_confirmed_by_a_copy_from_before_it():
+    e = arb(GAP + [both(7, .50, .62, age=2)])                    # made at 5, but the order arrived at 7
+    assert e.pending and not e.pos
+    e.step(both(8, .50, .62, age=0.5))
+    assert e.pos
+
+
+def test_recordings_survive_a_cut_off_file(tmp_path):
+    import gzip
+    p = tmp_path / "ticks-1.jsonl.gz"
+    with gzip.open(p, "wt") as f:
+        f.write('{"t": 1}\n' * 5000)
+    p.write_bytes(p.read_bytes()[:-20])
+    assert 0 < len(list(feeds.recording(str(p)))) <= 5000

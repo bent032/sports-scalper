@@ -1,5 +1,5 @@
-"""Paper-only sports scalper and arbitrage bot.  python bot.py check | run --minutes 60 | replay | report | settle | simulate"""
-import argparse, csv, glob, json, os, random, time
+"""Paper-only sports scalper and arbitrage bot.  python bot.py check | run --minutes 60 | replay | report | settle | simulate | speed"""
+import argparse, csv, glob, gzip, json, os, random, time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import feeds
@@ -101,10 +101,67 @@ def discover(kal, pm, us):
         us.update(attempt("Polymarket US", feeds.pus_games, PUS_LEAGUES) or {})
 
 
+class Speed:
+    """Checks prices several times a second. If a site says "too many requests", it slows down, then speeds up again."""
+    def __init__(self):
+        self.gap = self.base = CFG["poll_seconds"]
+        self.took, self.errors, self.ticks, self.busy, self.said = [], Counter(), 0, 0.0, 0
+
+    def one(self, site, fn, *a):
+        try:
+            return fn(*a)
+        except Exception as e:
+            code = getattr(getattr(e, "response", None), "status_code", type(e).__name__)
+            self.errors[f"{site} {code}"] += 1
+            if code == 429:
+                self.gap = min(max(self.gap * 2, .5), 4)
+            if time.time() - self.said > 60:       # one line a minute at most
+                self.said = time.time()
+                print(f"  ! {site}: {code}", flush=True)
+            return None
+
+    def fetch(self, tickers, tokens):
+        """Ask both sites at the same moment, so a gap is real and not just a timing difference."""
+        t0 = time.time()
+        f = POOL.submit(self.one, "Polymarket", feeds.poly_books, tokens)
+        kb = self.one("Kalshi", feeds.kalshi_books, tickers, POOL2)
+        pb, now = f.result() or {}, time.time()
+        self.took.append(now - t0)
+        self.gap = max(self.base, self.gap * .98)
+        if kb is None or now - t0 > 2:             # a slow answer is an old answer
+            return None, pb, now
+        self.ticks += 1
+        return kb, pb, now
+
+    def rest(self, t0):
+        time.sleep(max(0, self.gap - (time.time() - t0)))
+        self.busy += time.time() - t0
+
+    def line(self):
+        q = sorted(self.took) or [0]
+        return (f"  scanning speed: {self.ticks / self.busy if self.busy else 0:.1f} checks a second | an answer takes "
+                f"{q[len(q) // 2] * 1000:.0f} ms (slowest 5%: {q[int(len(q) * .95)] * 1000:.0f}+ ms) | errors: {dict(self.errors) or 'none'}")
+
+
+def background(fn, *a):
+    """Slow jobs (scores, game lists, Polymarket US) run beside the price checks instead of holding them up."""
+    return POOL.submit(fn, *a)
+
+
+def winner(tickers):
+    return next((tm for tm, tk in tickers.items() if attempt("result", feeds.kalshi_result, tk) == "yes"), None)
+
+
+def prices(s):
+    """What has to change for a check to be worth saving. Sizes flicker constantly, prices don't."""
+    two = lambda d: [(b["bid"], b["ask"]) if b else None for b in (d or {}).values()]
+    return two(s["kalshi"]), [b and b["mid"] for b in s["ref"].values()], two(s["pus"]), s["live"]
+
+
 def run(minutes):
     os.makedirs("data", exist_ok=True)
     tag = time.strftime("%Y%m%d-%H%M%S")
-    rec = open(f"data/ticks-{tag}.jsonl", "w")
+    rec = gzip.open(f"data/ticks-{tag}.jsonl.gz", "wt")
     tf = open(f"data/trades-{tag}.csv", "w", newline="")
     w = csv.DictWriter(tf, FIELDS)
     w.writeheader()
@@ -115,7 +172,7 @@ def run(minutes):
         print(f"  [{t['variant']}] {t['team']} {t['entry']:.2f} -> {t['exit']:.2f} x{t['qty']}  {t['pnl']:+.2f}  ({t['why']})", flush=True)
 
     es, last, done = engines(on_trade), {}, set()
-    kal, pm, us, sc, bk = {}, {}, {}, {}, {}
+    kal, pm, us, sc, bk, usb = {}, {}, {}, {}, {}, {}
     for f in glob.glob("results/trades-*.csv") + glob.glob("results/open-*.json"):    # never bet the same game twice
         for p in (csv.DictReader(open(f)) if f.endswith("csv") else json.load(open(f))):
             for e in es:
@@ -123,72 +180,81 @@ def run(minutes):
                     e.done.add(p["game"])
     mult = {lg: attempt(f"{lg} fees", feeds.fee_multiplier, lg) for lg in CFG["leagues"]}
     mult = {lg: m if m is not None else 1.0 for lg, m in mult.items()}
-    next_find = next_book = next_beat = 0
-    next_score = {}
-    end, ticks, asked = time.time() + minutes * 60, 0, {}
-    pool = ThreadPoolExecutor(12)
+    speed, jobs, due, asked, saved = Speed(), {}, {}, {}, {}
+    end, next_beat = time.time() + minutes * 60, 0
+
+    def every(name, seconds, fn, *a):
+        """Start a background job when it's due and the last one is finished. Returns a finished job's answer once."""
+        out, t = None, time.time()
+        if name in jobs and jobs[name].done():
+            out = (jobs.pop(name).result(),)
+        if name not in jobs and t >= due.get(name, 0):
+            due[name] = t + seconds
+            jobs[name] = background(fn, *a)
+        return out
+
+    discover(kal, pm, us)
+    due["games"] = time.time() + 1800
     try:
         while time.time() < end:
             t0 = time.time()
-            if t0 >= next_find:                    # list of games, every 30 minutes
-                first, next_find = not next_find, t0 + 1800
-                finding = pool.submit(discover, kal, pm, us)
-                if first:
-                    finding.result()
-            due = [lg for lg in CFG["leagues"] if t0 >= next_score.get(lg, 0)]
-            if due:                                # who is playing right now (the college page is big: every 30 s)
-                next_score.update({lg: t0 + (30 if lg == "NCAAMB" else 10) for lg in due})
-                for lg, r in zip(due, pool.map(lambda l: attempt(f"ESPN {l}", feeds.scores, l), due)):
-                    if r is not None:
-                        sc = {g: v for g, v in sc.items() if not g.startswith(lg + ":")} | r
-                    else:                          # score feed is down: treat the league as not live
-                        sc = {g: v for g, v in sc.items() if not g.startswith(lg + ":")}
+            every("games", 1800, discover, kal, pm, us)
+            for lg in CFG["leagues"]:              # who is playing right now (the college page is big: every 30 s)
+                a = every(f"scores {lg}", 30 if lg == "NCAAMB" else 10, attempt, f"ESPN {lg}", feeds.scores, lg)
+                if a:                              # no answer from the score feed: treat the league as not live
+                    sc = {g: v for g, v in sc.items() if not g.startswith(lg + ":")} | (a[0] or {})
             live = [g for g, v in sc.items() if v["state"] == "in" and g in kal]
             held = {g for e in es for g in (*e.pos, *e.pending)}
-            for g in held:                         # game over with a position still open: use Kalshi's result
-                if g not in done and sc.get(g, {}).get("state") == "post" and t0 >= last[g].get("asked", 0) + 20:
-                    last[g]["asked"] = t0
-                    for tm, tk in kal[g].items():
-                        if attempt("result", feeds.kalshi_result, tk) == "yes":
-                            done.add(g)
-                            s = dict(t=t0, game=g, result=tm)
-                            rec.write(json.dumps(s) + "\n")
-                            for e in es:
-                                e.step(s)
-                            break
-            if live and os.environ.get("ODDS_API_KEY") and t0 >= next_book:
-                next_book = t0 + CFG["sportsbook_poll_seconds"]
-                for lg in {g.split(":")[0] for g in live}:
-                    bk.update(attempt("sportsbooks", feeds.sportsbook_odds, lg) or {})
-            watch = [g for g in set(live) | {g for g in held if g not in done} if g in kal]
-            if watch:
-                # Fetch both platforms at the same moment, so a gap is real and not just a timing difference.
-                f1 = pool.submit(attempt, "Kalshi books", feeds.kalshi_books, [x for g in watch for x in kal[g].values()], POOL2)
-                f2 = pool.submit(attempt, "Polymarket books", feeds.poly_books, [x for g in watch if g in pm for x in pm[g].values()])
-                turn = pus_turn([g for g in watch if g in us and g in live],
-                                {g for e in es if isinstance(e, ArbEngine) for g in e.pending}, asked)
-                ub = feeds.pus_books({g: us[g] for g in turn}, POOL3)
-                kb, pb, now = f1.result(), f2.result() or {}, time.time()
-                if kb is not None and now - t0 < 10:
-                    for g in watch:
-                        b = bk.get(g)
-                        s = dict(t=round(now, 2), game=g, live=g in live, mult=mult[g.split(":")[0]],
-                                 kalshi={tm: kb.get(tk) for tm, tk in kal[g].items()},
-                                 ref={tm: pb.get(tok) for tm, tok in pm.get(g, {}).items()}, pus=(ub.get(g) or (None,))[0], pus_age=pus_age(ub.get(g), now),
-                                 books={x: p for x, p in b.items() if x != "t"} if b and now - b["t"] < 300 else None,
-                                 score=sc.get(g, {}).get("score"),
-                                 mins=round((now - sc[g]["start"]) / 60, 1) if g in sc else None)
+            for g in held - done:                  # game over with a position still open: use Kalshi's result
+                if sc.get(g, {}).get("state") == "post":
+                    a = every(f"result {g}", 20, winner, dict(kal[g]))
+                    if a and a[0]:
+                        done.add(g)
+                        s = dict(t=t0, game=g, result=a[0])
                         rec.write(json.dumps(s) + "\n")
-                        last[g] = {**s, "asked": last.get(g, {}).get("asked", 0)}
                         for e in es:
                             e.step(s)
-                    ticks += 1
+            if live and os.environ.get("ODDS_API_KEY"):
+                for lg in {g.split(":")[0] for g in live}:
+                    a = every(f"sportsbooks {lg}", CFG["sportsbook_poll_seconds"], attempt, "sportsbooks", feeds.sportsbook_odds, lg)
+                    bk.update((a and a[0]) or {})
+            mine = [g for g in live if g in us]
+            if mine:
+                if t0 >= due.get("us", 0) and ("us" not in jobs or jobs["us"].done()):
+                    turn = pus_turn(mine, {g for e in es if isinstance(e, ArbEngine) for g in e.pending}, asked)
+                a = every("us", 2, feeds.pus_books, {g: us[g] for g in turn}, POOL3)
+                usb.update({g: b for g, b in ((a and a[0]) or {}).items() if b})
+            watch = [g for g in set(live) | (held - done) if g in kal]
+            if watch:
+                kb, pb, now = speed.fetch([x for g in watch for x in kal[g].values()],
+                                          [x for g in watch if g in pm for x in pm[g].values()])
+                for g in watch if kb is not None else []:
+                    b, u = bk.get(g), usb.get(g)
+                    s = dict(t=round(now, 2), game=g, live=g in live, mult=mult[g.split(":")[0]],
+                             kalshi={tm: kb.get(tk) for tm, tk in kal[g].items()},
+                             ref={tm: pb.get(tok) for tm, tok in pm.get(g, {}).items()},
+                             pus=u and u[0], pus_age=pus_age(u, now),
+                             books={x: p for x, p in b.items() if x != "t"} if b and now - b["t"] < 300 else None,
+                             score=sc.get(g, {}).get("score"),
+                             mins=round((now - sc[g]["start"]) / 60, 1) if g in sc else None)
+                    last[g] = s
+                    busy = any(g in e.pending for e in es)
+                    for e in es:
+                        e.step(s)
+                    # Save a check when a price moved, an order is involved, or 2 seconds went by.
+                    p, (op, ot) = prices(s), saved.get(g, (None, 0))
+                    if p != op or busy or any(g in e.pending for e in es) or now - ot >= 2:
+                        saved[g] = (p, now)
+                        rec.write(json.dumps(s) + "\n")
             if t0 >= next_beat:
                 next_beat = t0 + 60
                 rec.flush()
                 print(time.strftime("%H:%M"), f"live games: {len(live)} ({sum(g in pm for g in live)} also on Polymarket) | "
                       + " | ".join(f"{e.name} {len(e.trades)} trades {sum(t['pnl'] for t in e.trades):+.2f}" for e in es), flush=True)
-            time.sleep(max(0, (max(CFG["poll_seconds"], len(watch) / 15) if watch else 15) - (time.time() - t0)))
+            if watch:
+                speed.rest(t0)
+            else:
+                time.sleep(1)
     except KeyboardInterrupt:
         print("stopping")
     finally:
@@ -200,11 +266,31 @@ def run(minutes):
             print(f"{len(carry)} bet(s) still open. They are settled at the next run.")
         rec.close()
         tf.close()
-        pool.shutdown(wait=False)
-    summary(es, ticks)
+    summary(es, speed.ticks)
+    print(speed.line())
 
 
-POOL2, POOL3 = ThreadPoolExecutor(12), ThreadPoolExecutor(12)  # separate, so nested fetches can't wait on each other
+def speed_test(seconds=45):
+    """How fast can we really check prices? Uses upcoming games, at a few different speeds."""
+    k, p = {}, feeds.poly_games(["NBA", "NFL"])
+    for lg in ("NBA", "NFL"):
+        k.update(feeds.kalshi_games(lg)[0])
+    games = [g for g in sorted(k, key=lambda g: g.split(":")[1]) if g in p][:12]
+    print(f"{len(games)} games at once, {seconds} seconds per speed")
+    for gap in (1, .5, .25, .2, .1):
+        sp = Speed()
+        sp.gap = sp.base = gap
+        end = time.time() + seconds
+        while time.time() < end:
+            t0 = time.time()
+            sp.fetch([x for g in games for x in k[g].values()], [x for g in games for x in p[g].values()])
+            sp.rest(t0)
+        print(f"aiming for {1 / gap:.0f} a second:{sp.line().split(':', 1)[1]}", flush=True)
+        time.sleep(5)
+
+
+# Separate groups of workers, so jobs can't end up waiting on each other.
+POOL, POOL2, POOL3 = ThreadPoolExecutor(16), ThreadPoolExecutor(12), ThreadPoolExecutor(4)
 
 
 def summary(es, ticks=None):
@@ -223,18 +309,14 @@ def summary(es, ticks=None):
 
 def replay(folder):
     """Re-run the current config.json on recorded prices. Change settings, replay, compare."""
-    files = sorted(glob.glob(os.path.join(folder, "**", "ticks-*.jsonl"), recursive=True))
+    files = sorted(glob.glob(os.path.join(folder, "**", "ticks-*.jsonl*"), recursive=True))
     if not files:
         return print("No recordings found in", folder)
     trades = []
     names = NAMES
     for f in files:
         es, last = engines(), {}
-        for line in open(f):
-            try:
-                s = json.loads(line)
-            except ValueError:
-                continue                           # half-written last line of an interrupted run
+        for s in feeds.recording(f):
             if "result" not in s:
                 last[s["game"]] = s
             for e in es:
@@ -323,10 +405,10 @@ def simulate(games=60):
 
 if __name__ == "__main__":
     a = argparse.ArgumentParser(description=__doc__)
-    a.add_argument("cmd", choices=["check", "run", "replay", "report", "settle", "simulate"])
+    a.add_argument("cmd", choices=["check", "run", "replay", "report", "settle", "simulate", "speed"])
     a.add_argument("--minutes", type=float, default=60)
     a.add_argument("--data", default="data")
     o = a.parse_args()
     code = {"check": check, "run": lambda: run(o.minutes), "replay": lambda: replay(o.data),
-            "report": lambda: report(o.data), "settle": lambda: settle(o.data), "simulate": simulate}[o.cmd]()
+            "report": lambda: report(o.data), "settle": lambda: settle(o.data), "simulate": simulate, "speed": speed_test}[o.cmd]()
     raise SystemExit(code or 0)

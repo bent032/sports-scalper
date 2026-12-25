@@ -3,16 +3,13 @@ import copy, glob, json, os, sys
 from itertools import product
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from arbitrage import ArbEngine
+from feeds import recording
 CFG = json.load(open("config.json"))
 
 runs = []
-for f in sorted(glob.glob("recordings/**/ticks-*.jsonl", recursive=True)):
+for f in sorted(glob.glob("recordings/**/ticks-*.jsonl*", recursive=True)):
     rows, old = [], {}
-    for line in open(f):
-        try:
-            s = json.loads(line)
-        except ValueError:
-            continue
+    for s in recording(f):
         # Recordings before 25 Dec have no timestamp. When a copy differs from the one before, it was made after
         # we last saw the old one, so that is the oldest it can be. Later repeats of it get older and older.
         if s.get("pus") and "pus_age" not in s:

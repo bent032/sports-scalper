@@ -6,7 +6,7 @@
     "NCAAMB"
   ],
   "use_polymarket_us": true,
-  "poll_seconds": 2,
+  "poll_seconds": 0.25,
   "starting_balance": 1000,
   "stake_pct": 0.02,
   "daily_loss_halt_pct": 0.15,
@@ -35,6 +35,13 @@
       "min_ref_move": 0.03,
       "stop": 0.05,
       "max_hold_seconds": 180
+    },
+    "standard_1s": {
+      "min_edge": 0.01,
+      "min_ref_move": 0.03,
+      "stop": 0.05,
+      "max_hold_seconds": 180,
+      "fill_delay_seconds": 1
     },
     "picky": {
       "min_edge": 0.03,

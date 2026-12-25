@@ -33,6 +33,7 @@ if sportsbooks strongly disagree. Free keys run out quickly; live odds there ref
 | `python bot.py simulate` | Tests the logic on invented games, no internet |
 | `python bot.py check` | Tests every feed and shows matched games |
 | `python bot.py run --minutes 180` | Paper trades and records every price |
+| `python bot.py speed` | Measures how many times a second prices can be checked |
 | `python bot.py replay` | Re-runs your current settings on recorded prices in `data/` |
 | `python bot.py settle --data results` | Finishes bets left open by an earlier run |
 | `python bot.py report --data results` | Adds up all runs |
@@ -40,7 +41,9 @@ if sportsbooks strongly disagree. Free keys run out quickly; live odds there ref
 ## Rules (all in config.json)
 - **Buy** only if the profit left after both fees and the spread is at least 1c per contract, Polymarket moved
   3c+ within 45 seconds, and Kalshi has followed less than half of that move.
-- **Delay:** every order waits 3 seconds, then fills only if the price is still there, up to the size on offer.
+- **Scanning:** Kalshi and Polymarket.com are checked about 4 times a second, slower if they ask for it. Polymarket US
+  allows far fewer requests, so its games take turns.
+- **Delay:** every order waits 3 seconds (1 second in `standard_1s`), then fills only if the price is still there, up to the size on offer.
 - **Sell** when the gap closes, Polymarket falls 5c below the buy price, or after 3 minutes.
 - **Size** 2% of the balance. New buys stop after a 15% loss in a run.
 
@@ -58,7 +61,7 @@ postponed game differently.
 
 **College games:** names differ between sites, so the bot learns them from ESPN and skips any it can't match for sure.
 
-Three scalper versions run side by side: `standard`, `picky` (needs bigger gaps) and `gap_only` (buys any gap, no
+Four scalper versions run side by side: `standard`, `standard_1s` (faster orders), `picky` (needs bigger gaps) and `gap_only` (buys any gap, no
 "who moved first" check; it is there for comparison).
 
 ## Reading the result

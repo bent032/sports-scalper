@@ -42,6 +42,10 @@ class ArbEngine:
             self.quotes["fresh" if fresh else "old"] += 1
         return s.get("kalshi") or {}, (s.get("pus") or {}) if fresh else {}
 
+    def made(self, s):
+        """When the second place's prices were true."""
+        return s["t"] - (s.get("pus_age") or 0)
+
     def fee2(self, q, px, mult):
         return pus_fee(q, px, self.c["polymarket_us_fee"])
 
@@ -64,7 +68,7 @@ class ArbEngine:
         mult = s.get("mult", 1.0)
         if g in self.pending:
             if t >= self.pending[g]["due"]:
-                self._fill(g, t, k, u, mult)
+                self._fill(g, t, k, u, mult, self.made(s))
             return
         if not s.get("live") or len(k) != 2 or len(u) != 2 or set(k) != set(u):
             return
@@ -96,13 +100,13 @@ class ArbEngine:
             self.signals += 1
             self.pending[g] = dict(kteam=kt, uteam=ut, ka=ka, pa=pa, qty=q, edge=round(e, 4), due=t + self.c["fill_delay_seconds"])
 
-    def _fill(self, g, t, k, u, mult):
+    def _fill(self, g, t, k, u, mult, made):
         o = self.pending[g]
         q = o["qty"]
         ok = lambda b, limit: bool(b) and b["ask"] <= limit + 1e-9 and b["ask_sz"] >= q
         if "kb" not in o:
             o["kb"] = k.get(o["kteam"])           # the first place is judged the moment the order arrives
-        kb, ub = o["kb"], u.get(o["uteam"])
+        kb, ub = o["kb"], u.get(o["uteam"]) if made >= o["due"] else None     # a copy from before the order proves nothing
         if ub is None and t < o["due"] + 30:
             return                                # no fresh price yet: wait for one, don't trust an old copy
         del self.pending[g]
@@ -167,6 +171,9 @@ class KalshiArb(ArbEngine):
     name = "kalshi_arb"
     wallets = ("kalshi", "kalshi")
     places = ("market 1", "market 2")
+
+    def made(self, s):
+        return s["t"]
 
     def views(self, s):
         k = s.get("kalshi") or {}

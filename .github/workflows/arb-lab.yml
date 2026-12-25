@@ -14,5 +14,6 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired|not) | select(.name|startswith("prices-")) | "\(.workflow_run.id) \(.name)"' |
           while read -r run name; do gh run download "$run" -n "$name" -D "recordings/$name" || true; done
       - run: pip install -q requests
+      - run: python3 -u bot.py speed
       - run: (python3 backtest/freshness.py; python3 backtest/arb_lab.py) 2>&1 | tee out.txt
       - run: (echo '```'; cat out.txt; echo '```') >> "$GITHUB_STEP_SUMMARY"

@@ -1,5 +1,5 @@
 """Read-only public data. Nothing in this file (or project) can log in or place an order."""
-import json, os, re, statistics, time
+import gzip, json, os, re, statistics, time
 from collections import Counter
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -27,6 +27,19 @@ def get(url, **params):
     r = S.get(url, params=params, timeout=8)
     r.raise_for_status()
     return r.json()
+
+
+def recording(path):
+    """Every saved price check in a file, old (.jsonl) or new (.jsonl.gz). Skips a half-written end."""
+    with (gzip.open(path, "rt") if path.endswith(".gz") else open(path)) as fh:
+        try:
+            for line in fh:
+                try:
+                    yield json.loads(line)
+                except ValueError:
+                    pass
+        except EOFError:
+            return
 
 
 def game_id(league, date, teams):

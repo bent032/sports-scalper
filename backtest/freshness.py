@@ -4,13 +4,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import feeds
 
 print("RECORDINGS: seconds a price-and-size snapshot stays identical while the game is live")
-for f in sorted(glob.glob("recordings/**/ticks-*.jsonl", recursive=True)):
+for f in sorted(glob.glob("recordings/**/ticks-*.jsonl*", recursive=True)):
     by = {}
-    for l in open(f):
-        try:
-            s = json.loads(l)
-        except ValueError:
-            continue
+    for s in feeds.recording(f):
         if s.get("live"):
             by.setdefault(s["game"], []).append(s)
     n = sum(map(len, by.values()))
