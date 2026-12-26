@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, "config.json")))
 PUS_LEAGUES = [x for x in CFG["leagues"] if x in ("NFL", "NBA", "NHL")] if CFG["use_polymarket_us"] else []
 NAMES = [*CFG["hold_rules"], *CFG["variants"], "kalshi_arb"] + (["two_app_arb"] if PUS_LEAGUES else [])
-FIELDS = "variant game team opened closed qty entry exit fees pnl expected_edge why".split()
+FIELDS = "variant game team opened closed qty entry exit fees pnl expected_edge bet_pct why".split()
 
 
 def attempt(label, fn, *a):
@@ -85,9 +85,29 @@ def pus_turn(games, ordering, asked, most=2):
     return turn
 
 
-def engines(on_trade=None):
-    return [HoldRule(n, CFG, on_trade) for n in CFG["hold_rules"]] + [Engine(n, CFG, on_trade) for n in CFG["variants"]] + [KalshiArb(CFG, on_trade)] \
-        + ([ArbEngine(CFG, on_trade)] if PUS_LEAGUES else [])
+def money_now(folder):
+    """Each strategy's balance after every finished bet so far, and how much is tied up in open ones."""
+    bal, tied = {n: float(CFG["starting_balance"]) for n in NAMES}, dict.fromkeys(NAMES, 0.0)
+    for f in glob.glob(os.path.join(folder, "trades-*.csv")):
+        for t in csv.DictReader(open(f)):
+            if t["variant"] in bal:
+                bal[t["variant"]] += float(t["pnl"])
+    for f in glob.glob(os.path.join(folder, "open-*.json")):
+        for p in json.load(open(f)):
+            tied[p["variant"]] = tied.get(p["variant"], 0) + p["qty"] * p["entry"] + p["fees"]
+    return bal, tied
+
+
+def engines(on_trade=None, folder=None):
+    """Every strategy with its own $1,000, or with what's left of it when a results folder is given."""
+    bal, tied = money_now(folder) if folder else ({}, {})
+    cfg = lambda n: {**CFG, "starting_balance": bal.get(n, CFG["starting_balance"])}
+    es = [HoldRule(n, cfg(n), on_trade) for n in CFG["hold_rules"]] + [Engine(n, cfg(n), on_trade) for n in CFG["variants"]] \
+        + [KalshiArb(cfg("kalshi_arb"), on_trade)] + ([ArbEngine(cfg("two_app_arb"), on_trade)] if PUS_LEAGUES else [])
+    for e in es:
+        if isinstance(e, HoldRule):
+            e.reserved = tied.get(e.name, 0.0)
+    return es
 
 
 def discover(kal, pm, us):
@@ -183,7 +203,8 @@ def run(minutes):
         tf.flush()
         print(f"  [{t['variant']}] {t['team']} {t['entry']:.2f} -> {t['exit']:.2f} x{t['qty']}  {t['pnl']:+.2f}  ({t['why']})", flush=True)
 
-    es, last, done = engines(on_trade), {}, set()
+    es, last, done = engines(on_trade, "results"), {}, set()
+    print("balances:", ", ".join(f"{n} ${b:,.2f}" for n, b in money_now("results")[0].items()), flush=True)
     kal, pm, us, sc, bk, usb = {}, {}, {}, {}, {}, {}
     for f in glob.glob("results/trades-*.csv") + glob.glob("results/open-*.json"):    # never bet the same game twice
         for p in (csv.DictReader(open(f)) if f.endswith("csv") else json.load(open(f))):
@@ -371,7 +392,7 @@ def replay(folder):
 
 def settle(folder):
     """Finish bets that were still open when an earlier run stopped, using Kalshi's official result."""
-    for f in glob.glob(os.path.join(folder, "**", "open-*.json"), recursive=True):
+    for f in glob.glob(os.path.join(folder, "open-*.json")):
         left, new = [], []
         for p in json.load(open(f)):
             r = attempt(f"result {p['ticker']}", feeds.kalshi_result, p["ticker"])
@@ -427,7 +448,7 @@ def ran_today(folder, day):
 
 
 LABEL = dict(nba_81="NBA 81-95c, hold", other_81="Other sports 81-95c, hold", football_longshot="Football longshots 3-10c, hold",
-             standard="Scalper", standard_1s="Scalper, faster orders", picky="Scalper, big gaps only", gap_only="Scalper, any gap",
+             standard="Scalper", standard_1s="Scalper, faster orders", picky="Scalper, big gaps only",
              kalshi_arb="Kalshi-only arbitrage", two_app_arb="Two-app arbitrage")
 SPORT = dict(NFL="NFL", NBA="NBA", NHL="NHL", NCAAMB="college basketball", NCAAF="college football", EPL="Premier League", MLB="baseball")
 
@@ -466,17 +487,18 @@ def daily(folder, day):
         orders = sum(r["strategies"].get(n, {}).get("orders", 0) for r in runs)
         out += row(LABEL[n], orders, len(ts), sum(t["pnl"] > 0 for t in ts), money(sum(t["pnl"] for t in ts)) if ts else "-")
     if today:
-        out += "\n### Bets\n" + row("Game", "Bet on", "Strategy", "Paid", "Got", "Profit") + row(*["---"] * 6)
+        out += "\n### Bets\n" + row("Game", "Bet on", "Strategy", "Bet", "Paid", "Got", "Profit") + row(*["---"] * 7)
         for t in sorted(today, key=lambda t: float(t["opened"]))[:40]:
-            out += row(t["game"].split(":", 2)[2], t["team"], LABEL[t["variant"]], f"{float(t['entry']) * 100:.0f}c",
+            out += row(t["game"].split(":", 2)[2], t["team"], LABEL[t["variant"]], f"${float(t['qty']) * float(t['entry']):.0f}", f"{float(t['entry']) * 100:.0f}c",
                        f"{float(t['exit']) * 100:.0f}c", money(t["pnl"]))
         if len(today) > 40:
             out += f"\n...and {len(today) - 40} more in the results folder.\n"
-    out += "\n### Since the start\n" + row("Strategy", "Bets", "Won", "Profit", "Verdict") + row(*["---"] * 5)
+    out += "\n### Since the start\n" + row("Strategy", "Balance", "Bets", "Won", "Profit", "Verdict") + row(*["---"] * 6)
+    bal = money_now(folder)[0]
     for n in NAMES:
         r = score_card(every, n)
-        if r["trades"]:
-            out += row(LABEL[n], r["trades"], f"{r['win_rate']:.0%}", money(r["pnl"]), r["verdict"].capitalize())
+        out += row(LABEL[n], f"${bal[n]:,.2f}", r["trades"], *((f"{r['win_rate']:.0%}", money(r["pnl"]), r["verdict"].capitalize())
+                                                               if r["trades"] else ("-", "-", "No bets yet")))
     if open_bets:
         out += f"\n{len(open_bets)} bet(s) still waiting for a result. They'll be in the next report's totals.\n"
     return out
@@ -484,7 +506,7 @@ def daily(folder, day):
 
 def report(folder):
     trades = []
-    for f in glob.glob(os.path.join(folder, "**", "trades-*.csv"), recursive=True):
+    for f in glob.glob(os.path.join(folder, "trades-*.csv")):
         for t in csv.DictReader(open(f)):
             trades.append({**t, "pnl": float(t["pnl"]), "fees": float(t["fees"])})
     print_cards(trades, NAMES)

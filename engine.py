@@ -12,6 +12,12 @@ def unit_fee(price, mult=1.0):
     return mult * 0.07 * price * (1 - price)
 
 
+def bet_share(cfg, sure):
+    """How much of the balance to bet: bet_min when a trade only just qualifies (sure=0), bet_max when it looks
+    strong (sure=1), and in between for the rest."""
+    return round(cfg["bet_min"] + (cfg["bet_max"] - cfg["bet_min"]) * min(max(sure, 0), 1), 4)
+
+
 class Engine:
     def __init__(self, name, cfg, on_trade=None):
         self.name, self.c = name, {**cfg, **cfg["variants"][name]}
@@ -74,11 +80,12 @@ class Engine:
                 best = (e, tm, b["ask"], ref[tm])
         if best:
             e, tm, ask, fair = best
-            qty = int(self.cash * c["stake_pct"] / ask)
+            pct = bet_share(c, (e - c["min_edge"]) / .03)      # 3c more profit than needed = full size
+            qty = int(self.cash * pct / ask)
             if qty >= 1:
                 self.signals += 1
                 self.pending[g] = dict(kind="buy", team=tm, limit=ask, qty=qty, due=t + c["fill_delay_seconds"],
-                                       edge=round(e, 4), fair=fair)
+                                       edge=round(e, 4), fair=fair, pct=pct)
 
     def _fill(self, g, t, k, mult):
         o = self.pending.get(g)
@@ -95,7 +102,7 @@ class Engine:
                 return
             f = fee(q, b["ask"], mult)
             self.cash -= q * b["ask"] + f
-            self.pos[g] = dict(team=o["team"], qty=q, entry=b["ask"], t=t, fees=f, edge=o["edge"], fair=o["fair"], mult=mult)
+            self.pos[g] = dict(team=o["team"], qty=q, entry=b["ask"], t=t, fees=f, edge=o["edge"], fair=o["fair"], mult=mult, pct=o["pct"])
         elif b and b["bid_sz"] >= 1:
             del self.pending[g]
             self._sell(g, t, b["bid"], b["bid_sz"], o["why"], mult)
@@ -121,7 +128,7 @@ class Engine:
         part = p["fees"] * q / p["qty"]           # share of the entry fee
         f = fee(q, price, mult)
         self.cash += q * price - f
-        tr = dict(variant=self.name, game=g, team=p["team"], opened=round(p["t"], 1), closed=round(t, 1), qty=q,
+        tr = dict(variant=self.name, bet_pct=p["pct"], game=g, team=p["team"], opened=round(p["t"], 1), closed=round(t, 1), qty=q,
                   entry=p["entry"], exit=price, fees=round(part + f, 4),
                   pnl=round(q * (price - p["entry"]) - part - f, 4), expected_edge=p["edge"], why=why)
         self.trades.append(tr)

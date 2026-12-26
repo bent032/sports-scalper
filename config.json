@@ -11,7 +11,8 @@
   "use_polymarket_us": true,
   "poll_seconds": 0.2,
   "starting_balance": 1000,
-  "stake_pct": 0.02,
+  "bet_min": 0.05,
+  "bet_max": 0.1,
   "daily_loss_halt_pct": 0.15,
   "fill_delay_seconds": 3,
   "price_min": 0.1,
@@ -23,7 +24,6 @@
   "cooldown_seconds": 60,
   "sportsbook_poll_seconds": 120,
   "arbitrage": {
-    "stake_pct": 0.1,
     "min_edge": 0.02,
     "max_per_game": 3,
     "min_gap_age_seconds": 4,
@@ -49,12 +49,6 @@
     "picky": {
       "min_edge": 0.03,
       "min_ref_move": 0.05,
-      "stop": 0.05,
-      "max_hold_seconds": 180
-    },
-    "gap_only": {
-      "min_edge": 0.01,
-      "min_ref_move": 0.0,
       "stop": 0.05,
       "max_hold_seconds": 180
     }

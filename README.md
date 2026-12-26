@@ -8,17 +8,18 @@ a real order.
 A second strategy, `kalshi_arb`, uses only Kalshi. Each game has two markets, one per team. When covering both
 teams costs less than $1 after fees, it buys both, because one of them has to pay $1.
 
-`nba_81` buys an NBA team at 81-95c in the last stretch of a game and holds to the end, $50 a game. It was the best
+`nba_81` buys an NBA team at 81-95c in the last stretch of a game and holds to the end. It was the best
 result out of 27 strategies in `backtest/`, which may be luck, so its settings are locked and only new games count.
 `other_81` is the same rule in the other leagues, for comparison. Bets still open when a run stops are settled later.
 
 It runs by itself every day. A check every half hour starts it when a game is less than 3 hours away. When a run
 ends and games are left, it starts the next one. When the day's games are over it saves a report in
 `results/reports/`. A day ends at 5 AM New York time at the latest. GitHub's half-hour checks can
-be late, so the first games may be missed. `football_longshot` buys NFL and college teams at 3-10c near the end, $10 a game. To stop it, open the
+be late, so the first games may be missed. `football_longshot` buys NFL and college teams at 3-10c near the end. To stop it, open the
 Actions tab, pick this workflow and choose **Disable workflow**.
 
-Every scalping and arbitrage strategy gets its own pretend $1,000.
+Every strategy has its own pretend $1,000 balance that carries over from run to run. Bets are 5% of it when a trade only
+just qualifies and up to 10% when it looks strong. Old results from before 26 December are in `results/archive/`.
 
 ## Set up on GitHub
 1. Make a new repo and upload everything in this folder, including the hidden `.github` folder.
@@ -48,13 +49,13 @@ if sportsbooks strongly disagree. Free keys run out quickly; live odds there ref
   allows far fewer requests, so its games take turns.
 - **Delay:** every order waits 3 seconds (1 second in `standard_1s`), then fills only if the price is still there, up to the size on offer.
 - **Sell** when the gap closes, Polymarket falls 5c below the buy price, or after 3 minutes.
-- **Size** 2% of the balance. New buys stop after a 15% loss in a run.
+- **Size** 5-10% of the balance. New buys stop after a 15% loss in a run.
 
-**Kalshi arbitrage:** $100 per trade, up to 3 per game. It needs at least 1c profit per pair after both fees, and
+**Kalshi arbitrage:** up to 3 trades per game. It needs at least 1c profit per pair after both fees, and
 a gap that has lasted 4 seconds. If only one side fills, it buys the other side at the worse price or sells back,
 whichever loses less. That loss is counted. Pairs still open when a run ends are counted at $1.
 
-**Two-app arbitrage:** `two_app_arb` buys one team on Kalshi and the other on Polymarket US, with $500 on each app. It
+**Two-app arbitrage:** `two_app_arb` buys one team on Kalshi and the other on Polymarket US, with half its balance on each app. It
 needs 2c profit after fees and takes at most half of what is on offer. Polymarket US's free feed hands out copies that
 can be 10-30 seconds old, which shows gaps that don't exist, so the bot only uses prices 5 seconds old or newer. It
 sometimes refuses GitHub's servers; then this strategy sits out. A pair can pay less than $1 if the apps settle a
@@ -65,8 +66,7 @@ postponed game differently.
 **College and soccer games:** names differ between sites, so the bot learns them from ESPN and skips any it can't match
 for sure. Soccer has three outcomes (home, away, draw), so only the scalpers trade it.
 
-Four scalper versions run side by side: `standard`, `standard_1s` (faster orders), `picky` (needs bigger gaps) and `gap_only` (buys any gap, no
-"who moved first" check; it is there for comparison).
+Three scalper versions run side by side: `standard`, `standard_1s` (faster orders) and `picky` (needs bigger gaps).
 
 ## Reading the result
 Ignore profit until a version has 100+ trades over 30+ games. `PROMISING` means the whole 95% range is above

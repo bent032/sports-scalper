@@ -7,7 +7,11 @@ from arbitrage import ArbEngine, KalshiArb, pus_fee
 from engine import Engine, fee
 from teams import team
 
-CFG = bot.CFG
+# Fixed 2% bets and a "buy any gap" version keep these older tests simple. Real sizing has its own tests below.
+CFG = {**bot.CFG, "bet_min": .02, "bet_max": .02}
+CFG["variants"] = {**CFG["variants"], "gap_only": {**CFG["variants"]["standard"], "min_ref_move": 0}}
+CFG["arbitrage"] = {**CFG["arbitrage"], "bet_min": .1, "bet_max": .1}
+REAL = bot.CFG
 
 
 def snap(t, bid, ref, sz=500, **kw):
@@ -250,7 +254,7 @@ def test_full_run_on_fake_internet_then_replay_matches(tmp_path, monkeypatch, bu
     bot.run(2)
     assert open("data/status").read() == "more"                     # the game is still on
     live = list(csv.DictReader(open(glob.glob("data/trades-*.csv")[0])))
-    assert {t["variant"] for t in live} == {*CFG["variants"], "two_app_arb"}
+    assert {t["variant"] for t in live} == {*REAL["variants"], "two_app_arb"}
     assert all(float(t["pnl"]) > 0 and t["why"] in ("gap closed", "both sides locked") for t in live)
     seen = []
     monkeypatch.setattr(bot, "print_cards", lambda tr, n: seen.extend(tr))
@@ -316,7 +320,7 @@ def late(t, bid, mins, game="NBA:d:A-B", **kw):
 
 def test_late_favorite_rule_waits_buys_once_and_holds():
     from holds import HoldRule
-    h = HoldRule("nba_81", CFG)
+    h = HoldRule("nba_81", REAL)
     h.step(late(0, .85, 100))                                    # too early in the game
     assert not h.pending
     h.step(late(10, .85, 117)); h.step(late(12, .85, 117))
@@ -333,7 +337,7 @@ def test_late_favorite_rule_waits_buys_once_and_holds():
 
 def test_open_bets_are_carried_over_and_settled_once(tmp_path, monkeypatch, capsys):
     import json
-    mk = lambda tk: dict(variant="nba_81", game="NBA:d:" + tk, team="A", opened=1, qty=58, entry=.86, fees=.49, ticker=tk)
+    mk = lambda tk: dict(variant="nba_81", game="NBA:d:" + tk, team="A", opened=1, qty=58, entry=.86, fees=.49, bet_pct=.05, ticker=tk)
     (tmp_path / "open-1.json").write_text(json.dumps([mk("W"), mk("L"), mk("X")]))
     res = {"W": "yes", "L": "no", "X": None}
     monkeypatch.setattr(feeds, "kalshi_result", lambda tk: res[tk])
@@ -534,18 +538,54 @@ def test_run_ends_when_the_days_games_are_over(tmp_path, monkeypatch, espn_dies)
     t = list(csv.DictReader(open(glob.glob("data/trades-*.csv")[0])))
     assert [(x["variant"], x["team"], x["exit"]) for x in t] == [("nba_81", "Celtics", "1.0")]
     text = bot.daily("data", "2026-12-22")
-    assert "Tuesday, December 22" in text and "**Games watched:** 1 (1 NBA)" in text and "| Celtics-Lakers | Celtics | NBA 81-95c, hold | 89c | 100c | +$" in text
+    assert "Tuesday, December 22" in text and "**Games watched:** 1 (1 NBA)" in text and "| Celtics-Lakers | Celtics | NBA 81-95c, hold | $50 | 89c | 100c | +$" in text
     assert "**Today: +$" in text and "Too early (1/300 trades" in text
 
 
 def test_football_longshot_uses_its_own_numbers():
     from holds import HoldRule
-    h = HoldRule("football_longshot", CFG)
+    h = HoldRule("football_longshot", REAL)
     g = "NCAAF:d:A-B"
     h.step(late(0, .04, 160, game=g))                                  # 78% through: too early
     assert not h.pending
     h.step(late(10, .04, 180, game=g)); h.step(late(14, .04, 180, game=g))
-    assert h.pos[g]["qty"] == 200 and h.pos[g]["team"] == "A"          # $10 at 5c
+    assert h.pos[g]["qty"] == 500 and h.pos[g]["team"] == "A"          # all 500 on offer
     n = HoldRule("football_longshot", CFG)
     n.step(late(0, .04, 180, game="NBA:d:A-B")); n.step(late(0, .85, 180, game="NFL:d:A-B"))
     assert n.signals == 0 or n.pending["NFL:d:A-B"]["team"] == "B"
+
+
+def test_bets_are_5_to_10_percent():
+    from engine import bet_share
+    from holds import HoldRule
+    assert [bet_share(REAL, x) for x in (-1, 0, .5, 1, 9)] == [.05, .05, .075, .10, .10]
+
+    def size(mid):
+        h = HoldRule("nba_81", REAL)
+        for t in (0, 4):
+            s = late(t, .84, 120, sz=9999)
+            s["ref"]["A"]["mid"] = mid
+            h.step(s)
+        p = h.pos["NBA:d:A-B"]
+        return p["qty"] * p["entry"]
+    assert size(.80) == pytest.approx(50, abs=1) and size(.85) == pytest.approx(75, abs=1) and size(.90) == pytest.approx(100, abs=1)
+    big = Engine("standard", REAL)
+    for s in JUMP + [snap(7, .50, .62)]:                         # edge about 7c: a strong signal
+        big.step(s)
+    assert big.pos["G"]["qty"] == int(100 / .51)
+
+
+def test_balance_carries_over_and_open_bets_are_set_aside(tmp_path):
+    import json
+    (tmp_path / "trades-1.csv").write_text("variant,game,pnl,fees\nnba_81,g,-300,1\nnba_81,g2,50,1\nstandard,g,-10,1\nold_thing,g,99,1\n")
+    (tmp_path / "open-1.json").write_text(json.dumps([dict(variant="nba_81", qty=700, entry=1.0, fees=0)]))
+    (tmp_path / "archive").mkdir()
+    (tmp_path / "archive" / "trades-0.csv").write_text("variant,game,pnl,fees\nnba_81,g,-500,1\n")
+    es = {e.name: e for e in bot.engines(folder=str(tmp_path))}
+    h = es["nba_81"]
+    assert (h.balance, h.reserved, es["standard"].cash, es["picky"].cash) == (750, 700, 990, 1000)
+    h.step(late(0, .84, 120, sz=9999)); h.step(late(4, .84, 120, sz=9999))
+    assert h.pos["NBA:d:A-B"]["qty"] == int(750 * .05 / .85)
+    h.pos.clear(); h.done.clear(); h.reserved = 740              # only $10 free: can't bet more than that
+    h.step(late(10, .84, 120, sz=9999)); h.step(late(14, .84, 120, sz=9999))
+    assert h.pos["NBA:d:A-B"]["qty"] == int(9.5 / .85)

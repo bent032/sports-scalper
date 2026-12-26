@@ -3,19 +3,20 @@
 LOCKED. nba_81/other_81 on 2026-12-23: +2.9% on 311 past NBA games, a loss in every other league.
 football_longshot on 2026-12-25: +74% on 156 college and +114% on 65 NFL bets, but only about 1 in 10 wins and it lost
 badly in basketball. All of these could be luck. Only games after those dates count as proof, so don't change these
-numbers. To try different ones, add a new rule."""
-from engine import fee
+numbers. To try different ones, add a new rule. Only the bet size changed since (26 Dec): 5-10% of the balance."""
+from engine import bet_share, fee
 
 LENGTH = dict(NBA=145, NCAAMB=125, NHL=155, NFL=190, NCAAF=205)      # normal minutes from start to finish
 MAX_SPREAD = .10
-#                          how late  low  high  dollars per game
-RULES = dict(nba_81=(.80, .81, .95, 50), other_81=(.80, .81, .95, 50), football_longshot=(.85, .03, .10, 10))
+#                          how late  low  high
+RULES = dict(nba_81=(.80, .81, .95), other_81=(.80, .81, .95), football_longshot=(.85, .03, .10))
 
 
 class HoldRule:
     def __init__(self, name, cfg, on_trade=None):
         self.name, self.c, self.leagues = name, cfg, cfg["hold_rules"][name]["leagues"]
-        self.late, self.low, self.high, self.stake = RULES[name]
+        self.late, self.low, self.high = RULES[name]
+        self.balance, self.reserved = float(cfg["starting_balance"]), 0.0     # reserved = tied up in bets from earlier runs
         self.pos, self.pending, self.done = {}, {}, set()
         self.trades, self.signals, self.missed, self.halted = [], 0, 0, False
         self.on_trade = on_trade or (lambda t: None)
@@ -41,8 +42,12 @@ class HoldRule:
             if not self.good(b) or b["ask_sz"] < 1:       # price left the range during the delay: look again
                 self.missed += 1
                 return
-            q = min(int(self.stake / b["ask"]), int(b["ask_sz"]))
-            self.pos[g] = dict(variant=self.name, game=g, team=o["team"], opened=round(t, 1), qty=q, entry=b["ask"],
+            free = self.balance - self.reserved - sum(p["qty"] * p["entry"] + p["fees"] for p in self.pos.values())
+            q = min(int(min(self.balance * o["pct"], free * .95) / b["ask"]), int(b["ask_sz"]))
+            if q < 1:
+                self.missed += 1
+                return
+            self.pos[g] = dict(variant=self.name, bet_pct=o["pct"], game=g, team=o["team"], opened=round(t, 1), qty=q, entry=b["ask"],
                                fees=fee(q, b["ask"], s.get("mult", 1.0)))
             self.done.add(g)
             return
@@ -50,7 +55,10 @@ class HoldRule:
             for tm, b in k.items():
                 if self.good(b):
                     self.signals += 1
-                    self.pending[g] = dict(team=tm, due=t + self.c["fill_delay_seconds"])
+                    # Surer when Polymarket.com rates the team higher than Kalshi's price: 1c under = 5%, 1c over = 10%.
+                    r = (s.get("ref") or {}).get(tm)
+                    sure = (r["mid"] - b["ask"] + .01) / .02 if r and r["spread"] <= self.c["max_ref_spread"] else 0
+                    self.pending[g] = dict(team=tm, pct=bet_share(self.c, sure), due=t + self.c["fill_delay_seconds"])
                     return
 
     def good(self, b):
@@ -59,6 +67,7 @@ class HoldRule:
     def record(self, p, t, won):
         tr = finished(p, t, won)
         self.trades.append(tr)
+        self.balance += tr["pnl"]
         self.on_trade(tr)
 
     def finish(self, last):
@@ -67,5 +76,5 @@ class HoldRule:
 
 def finished(p, t, won):
     out = 1.0 if won else 0.0
-    return {**{k: p[k] for k in ("variant", "game", "team", "opened", "qty", "entry", "fees")}, "closed": round(t, 1),
+    return {**{k: p[k] for k in ("variant", "game", "team", "opened", "qty", "entry", "fees", "bet_pct")}, "closed": round(t, 1),
             "exit": out, "pnl": round(p["qty"] * (out - p["entry"]) - p["fees"], 4), "expected_edge": "", "why": "settled"}

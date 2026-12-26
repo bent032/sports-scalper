@@ -2,7 +2,7 @@
 
 KalshiArb uses only Kalshi. ArbEngine uses Kalshi + Polymarket US (needs use_polymarket_us in config.json)."""
 from collections import defaultdict
-from engine import fee, unit_fee
+from engine import bet_share, fee, unit_fee
 
 
 def pus_fee(qty, price, rate):
@@ -93,12 +93,13 @@ class ArbEngine:
             return                                # flash gaps vanish before both orders fill
         ka, pa = k[kt]["ask"], u[ut]["ask"]
         share = self.c["size_share"]              # leave some contracts for others: the full size is rarely still there
-        q = int(min(self.start * self.c["stake_pct"] / (ka + pa), k[kt]["ask_sz"] * share, u[ut]["ask_sz"] * share,
+        pct = bet_share(self.c, (e - self.c["min_edge"]) / .03)      # 3c more profit than needed = full size
+        q = int(min(self.start * pct / (ka + pa), k[kt]["ask_sz"] * share, u[ut]["ask_sz"] * share,
                     *((self.cash["kalshi"] * .95 / (ka + pa),) if len(self.cash) == 1 else
                       (self.cash["kalshi"] * .95 / ka, self.cash["pus"] * .95 / pa))))
         if q >= 1:
             self.signals += 1
-            self.pending[g] = dict(kteam=kt, uteam=ut, ka=ka, pa=pa, qty=q, edge=round(e, 4), due=t + self.c["fill_delay_seconds"])
+            self.pending[g] = dict(kteam=kt, uteam=ut, ka=ka, pa=pa, qty=q, edge=round(e, 4), pct=pct, due=t + self.c["fill_delay_seconds"])
 
     def _fill(self, g, t, k, u, mult, made):
         o = self.pending[g]
@@ -115,7 +116,7 @@ class ArbEngine:
         if not k_ok and not u_ok:
             self.missed += 1
             return
-        p = dict(kteam=o["kteam"], uteam=o["uteam"], qty=q, t=t, edge=o["edge"])
+        p = dict(kteam=o["kteam"], uteam=o["uteam"], qty=q, t=t, edge=o["edge"], pct=o["pct"])
         if k_ok and u_ok:
             return self._lock(g, p, kb["ask"], ub["ask"], mult)
         # Only one side filled: the real danger. Take the cheaper way out at today's prices, each made 1c worse
@@ -144,7 +145,7 @@ class ArbEngine:
         self.pos.setdefault(g, []).append({**p, "cost": round(ka + pa, 4), "fees": fk + fu})
 
     def _record(self, g, t, p, out, why):
-        tr = dict(variant=self.name, game=g, team=f"{p['kteam']} ({self.places[0]}) + {p['uteam']} ({self.places[1]})",
+        tr = dict(variant=self.name, bet_pct=p["pct"], game=g, team=f"{p['kteam']} ({self.places[0]}) + {p['uteam']} ({self.places[1]})",
                   opened=round(p["t"], 1), closed=round(t, 1), qty=p["qty"], entry=p["cost"], exit=out,
                   fees=round(p["fees"], 4), pnl=round(p["qty"] * (out - p["cost"]) - p["fees"], 4),
                   expected_edge=p["edge"], why=why)
