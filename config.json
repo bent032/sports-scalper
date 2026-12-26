@@ -59,11 +59,34 @@
         "NBA"
       ]
     },
-    "other_81": {
+    "nfl_81": {
       "leagues": [
-        "NFL",
-        "NHL",
+        "NFL"
+      ]
+    },
+    "nhl_81": {
+      "leagues": [
+        "NHL"
+      ]
+    },
+    "cbb_81": {
+      "leagues": [
         "NCAAMB"
+      ]
+    },
+    "cfb_81": {
+      "leagues": [
+        "NCAAF"
+      ]
+    },
+    "epl_81": {
+      "leagues": [
+        "EPL"
+      ]
+    },
+    "mlb_81": {
+      "leagues": [
+        "MLB"
       ]
     },
     "football_longshot": {

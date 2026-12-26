@@ -600,3 +600,27 @@ def test_nothing_runs_before_the_start_date(tmp_path, monkeypatch):
     (tmp_path / "results" / "reports").mkdir(parents=True)
     (tmp_path / "results" / "reports" / "2026-12-27.md").write_text("done")
     assert closed("2026-12-27")
+
+
+def test_81_rule_covers_every_sport_once():
+    from holds import LENGTH, HoldRule
+    rules = {n: r["leagues"] for n, r in REAL["hold_rules"].items() if n.endswith("_81")}
+    assert sorted(l for ls in rules.values() for l in ls) == sorted(REAL["leagues"])
+    for n, (lg,) in rules.items():
+        assert n in bot.LABEL
+        h, g = HoldRule(n, REAL), f"{lg}:d:A-B"
+        early, late_ = LENGTH[lg] * .78, LENGTH[lg] * .82
+        h.step(late(0, .85, early, game=g))
+        assert not h.pending
+        h.step(late(5, .85, late_, game=g)); h.step(late(9, .85, late_, game=g))
+        assert h.pos[g]["team"] == "A" and h.pos[g]["qty"] == int(50 / .86)
+        h.step(dict(t=99, game=g, result="A"))
+        assert h.balance > 1000
+    # Soccer: a late draw can be the favorite, and a win by either team loses that bet
+    h, g = HoldRule("epl_81", REAL), "EPL:d:H-A"
+    b = lambda x: dict(bid=x, ask=round(x + .01, 2), bid_sz=900, ask_sz=900)
+    for t in (0, 4):
+        h.step(dict(t=t, game=g, live=True, mins=100, kalshi={"H": b(.07), "A": b(.05), "Draw": b(.86)}))
+    assert h.pos[g]["team"] == "Draw"
+    h.step(dict(t=99, game=g, result="H"))
+    assert h.trades[0]["exit"] == 0

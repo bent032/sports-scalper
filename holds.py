@@ -1,15 +1,17 @@
 """Rules that buy late in a game and hold to the end.
 
-LOCKED. nba_81/other_81 on 2026-12-23: +2.9% on 311 past NBA games, a loss in every other league.
+LOCKED. nba_81 on 2026-12-23: +2.9% on 311 past NBA games. The same numbers lost in every other league tested
+(college football: -5.3%), and soccer and baseball are untested. The other sports were split up on 2026-12-26.
 football_longshot on 2026-12-25: +74% on 156 college and +114% on 65 NFL bets, but only about 1 in 10 wins and it lost
 badly in basketball. All of these could be luck. Only games after those dates count as proof, so don't change these
 numbers. To try different ones, add a new rule. Only the bet size changed since (26 Dec): 5-10% of the balance."""
 from engine import bet_share, fee
 
-LENGTH = dict(NBA=145, NCAAMB=125, NHL=155, NFL=190, NCAAF=205)      # normal minutes from start to finish
+LENGTH = dict(NBA=145, NCAAMB=125, NHL=155, NFL=190, NCAAF=205, EPL=113, MLB=160)      # normal minutes from start to finish
 MAX_SPREAD = .10
 #                          how late  low  high
-RULES = dict(nba_81=(.80, .81, .95), other_81=(.80, .81, .95), football_longshot=(.85, .03, .10))
+RULES = dict(**{f"{x}_81": (.80, .81, .95) for x in ("nba", "nfl", "nhl", "cbb", "cfb", "epl", "mlb")},
+             football_longshot=(.85, .03, .10))
 
 
 class HoldRule:

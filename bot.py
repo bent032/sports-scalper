@@ -447,7 +447,8 @@ def ran_today(folder, day):
     return [r for r in (json.load(open(f)) for f in sorted(glob.glob(os.path.join(folder, "run-*.json")))) if r["day"] == day]
 
 
-LABEL = dict(nba_81="NBA 81-95c, hold", other_81="Other sports 81-95c, hold", football_longshot="Football longshots 3-10c, hold",
+LABEL = dict(nba_81="NBA 81-95c, hold", nfl_81="NFL 81-95c, hold", nhl_81="NHL 81-95c, hold", cbb_81="College basketball 81-95c, hold",
+             cfb_81="College football 81-95c, hold", epl_81="Premier League 81-95c, hold", mlb_81="Baseball 81-95c, hold", football_longshot="Football longshots 3-10c, hold",
              standard="Scalper", standard_1s="Scalper, faster orders", picky="Scalper, big gaps only",
              kalshi_arb="Kalshi-only arbitrage", two_app_arb="Two-app arbitrage")
 SPORT = dict(NFL="NFL", NBA="NBA", NHL="NHL", NCAAMB="college basketball", NCAAF="college football", EPL="Premier League", MLB="baseball")

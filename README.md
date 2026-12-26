@@ -10,7 +10,8 @@ teams costs less than $1 after fees, it buys both, because one of them has to pa
 
 `nba_81` buys an NBA team at 81-95c in the last stretch of a game and holds to the end. It was the best
 result out of 27 strategies in `backtest/`, which may be luck, so its settings are locked and only new games count.
-`other_81` is the same rule in the other leagues, for comparison. Bets still open when a run stops are settled later.
+`nfl_81`, `nhl_81`, `cbb_81`, `cfb_81`, `epl_81` and `mlb_81` are the same rule in the other sports, each with its own
+balance. In soccer it can also buy the draw. Bets still open when a run stops are settled later.
 
 It runs by itself every day. A check every half hour starts it when a game is less than 3 hours away. When a run
 ends and games are left, it starts the next one. When the day's games are over it saves a report in
@@ -64,7 +65,7 @@ postponed game differently.
 **Two Polymarkets:** polymarket.com (international) is only a price signal here, because US residents can't trade there.
 
 **College and soccer games:** names differ between sites, so the bot learns them from ESPN and skips any it can't match
-for sure. Soccer has three outcomes (home, away, draw), so only the scalpers trade it.
+for sure. Soccer has three outcomes (home, away, draw), so the arbitrage strategies skip it.
 
 Three scalper versions run side by side: `standard`, `standard_1s` (faster orders) and `picky` (needs bigger gaps).
 
