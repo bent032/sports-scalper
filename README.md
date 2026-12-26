@@ -19,7 +19,7 @@ be late, so the first games may be missed. `football_longshot` buys NFL and coll
 Actions tab, pick this workflow and choose **Disable workflow**.
 
 Every strategy has its own pretend $1,000 balance that carries over from run to run. Bets are 5% of it when a trade only
-just qualifies and up to 10% when it looks strong. Old results from before 26 December are in `results/archive/`.
+just qualifies and up to 10% when it looks strong. Counting starts on the date in `start.txt`.
 
 ## Set up on GitHub
 1. Make a new repo and upload everything in this folder, including the hidden `.github` folder.

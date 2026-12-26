@@ -6,7 +6,7 @@ import feeds
 from arbitrage import ArbEngine, KalshiArb
 from engine import Engine, print_cards, score_card
 from holds import HoldRule, finished
-from window import ET, day_ends, sports_day
+from window import ET, closed, day_ends, sports_day
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CFG = json.load(open(os.path.join(HERE, "config.json")))
@@ -419,8 +419,8 @@ def plan(kind):
     """Should GitHub start watching now? Prints go, wait or report. kind = "knock" (the clock) or "chain" (a run just ended)."""
     now = dt.datetime.now(ET)
     day, t = sports_day(now), now.timestamp()
-    if os.path.exists(f"results/reports/{day}.md"):
-        return print("wait", f"the report for {day} was already sent")
+    if closed(day):
+        return print("wait", f"nothing to do for {day}")
     kal, sc, ok = {}, {}, True
     for lg in filter(feeds.GROUP.get, CFG["leagues"]):
         attempt(f"ESPN {lg} teams", feeds.learn_names, lg)

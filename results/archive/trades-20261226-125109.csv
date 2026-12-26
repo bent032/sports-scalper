@@ -1,9 +1,0 @@
-variant,game,team,opened,closed,qty,entry,exit,fees,pnl,expected_edge,why
-gap_only,EPL:2026-12-26:Aston Villa-Leeds United,Draw,1798289879.5,1798289882.5,46,0.12,0.11,0.67,-1.13,0.0423,gap closed
-gap_only,EPL:2026-12-26:Brighton & Hove Albion-Fulham,Fulham,1798297520.6,1798297523.6,1,0.1,0.09,0.02,-0.03,0.0203,gap closed
-gap_only,EPL:2026-12-26:AFC Bournemouth-Tottenham Hotspur,AFC Bournemouth,1798297955.0,1798297958.1,71,0.16,0.13,1.24,-3.37,0.0305,gap closed
-gap_only,EPL:2026-12-26:Everton-Sunderland,Everton,1798299623.4,1798299626.6,1,0.22,0.21,0.04,-0.05,0.0936,gap closed
-gap_only,EPL:2026-12-26:Everton-Sunderland,Draw,1798302554.7,1798302559.3,85,0.12,0.1,1.1728,-2.8728,0.0242,gap closed
-gap_only,EPL:2026-12-26:Everton-Sunderland,Draw,1798302554.7,1798302562.3,5,0.12,0.1,0.0772,-0.1772,0.0242,gap closed
-gap_only,EPL:2026-12-26:Hull City-Liverpool,Draw,1798308950.8,1798308953.8,1,0.18,0.17,0.0204,-0.0304,0.0659,gap closed
-gap_only,EPL:2026-12-26:Hull City-Liverpool,Draw,1798308950.8,1798308956.8,109,0.18,0.14,2.0496,-6.4096,0.0659,gap closed

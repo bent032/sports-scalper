@@ -17,8 +17,13 @@ def day_ends(now):
     return d + timedelta(days=1)
 
 
+def closed(day):
+    """True when a day should not be watched: its report is done, or it is before the start date in start.txt."""
+    start = open("start.txt").read().strip() if os.path.exists("start.txt") else ""
+    return day < start or os.path.exists(f"results/reports/{day}.md")
+
+
 if __name__ == "__main__":
-    # Used by GitHub: which day is it, and was its report already sent?
+    # Used by GitHub: which day is it, and is there anything left to do?
     day = sports_day(datetime.now(ET))
-    sent = os.path.exists(f"results/reports/{day}.md")
-    print(day, "sent" if sent else "open")
+    print(day, "sent" if closed(day) else "open")

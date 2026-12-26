@@ -589,3 +589,14 @@ def test_balance_carries_over_and_open_bets_are_set_aside(tmp_path):
     h.pos.clear(); h.done.clear(); h.reserved = 740              # only $10 free: can't bet more than that
     h.step(late(10, .84, 120, sz=9999)); h.step(late(14, .84, 120, sz=9999))
     assert h.pos["NBA:d:A-B"]["qty"] == int(9.5 / .85)
+
+
+def test_nothing_runs_before_the_start_date(tmp_path, monkeypatch):
+    from window import closed
+    monkeypatch.chdir(tmp_path)
+    assert not closed("2026-12-26")
+    (tmp_path / "start.txt").write_text("2026-12-27\n")
+    assert closed("2026-12-26") and not closed("2026-12-27") and not closed("2027-01-03")
+    (tmp_path / "results" / "reports").mkdir(parents=True)
+    (tmp_path / "results" / "reports" / "2026-12-27.md").write_text("done")
+    assert closed("2026-12-27")
