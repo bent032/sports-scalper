@@ -1,0 +1,5 @@
+variant,game,team,opened,closed,qty,entry,exit,fees,pnl,expected_edge,why
+nba_81,NBA:2026-12-25:Thunder-Timberwolves,Thunder,1798254451.8,1798256356.2,59,0.84,1.0,0.56,8.88,,settled
+other_81,NFL:2026-12-25:Rams-Seahawks,Seahawks,1798256826.0,1798258717.9,60,0.82,1.0,0.62,10.18,,settled
+football_longshot,NFL:2026-12-25:Rams-Seahawks,Rams,1798257396.2,1798258717.9,111,0.09,0.0,0.64,-10.63,,settled
+nba_81,NBA:2026-12-25:Nuggets-Warriors,Nuggets,1798262766.2,1798265113.3,60,0.83,1.0,0.6,9.6,,settled
