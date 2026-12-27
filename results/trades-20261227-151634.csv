@@ -1,0 +1,3 @@
+variant,game,team,opened,closed,qty,entry,exit,fees,pnl,expected_edge,bet_pct,why
+standard_1s,NFL:2026-12-27:Buccaneers-Falcons,Buccaneers,1798397406.6,1798397407.6,64,0.84,0.83,1.25,-1.89,0.0127,0.0545,gap closed
+standard,NFL:2026-12-27:Buccaneers-Falcons,Buccaneers,1798397408.6,1798397412.0,64,0.84,0.83,1.25,-1.89,0.0127,0.0545,gap closed
