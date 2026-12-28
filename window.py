@@ -18,9 +18,9 @@ def day_ends(now):
 
 
 def closed(day):
-    """True when a day should not be watched: its report is done, or it is before the start date in start.txt."""
-    start = open("start.txt").read().strip() if os.path.exists("start.txt") else ""
-    return day < start or os.path.exists(f"results/reports/{day}.md")
+    """True when a day should not be watched: its report is done, or it is outside the test (start.txt to end.txt, both included)."""
+    date = lambda f, other: open(f).read().strip() if os.path.exists(f) else other
+    return day < date("start.txt", "") or day > date("end.txt", "9999") or os.path.exists(f"results/reports/{day}.md")
 
 
 if __name__ == "__main__":

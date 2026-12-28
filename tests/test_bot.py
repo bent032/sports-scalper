@@ -597,6 +597,8 @@ def test_nothing_runs_before_the_start_date(tmp_path, monkeypatch):
     assert not closed("2026-12-26")
     (tmp_path / "start.txt").write_text("2026-12-27\n")
     assert closed("2026-12-26") and not closed("2026-12-27") and not closed("2027-01-03")
+    (tmp_path / "end.txt").write_text("2027-01-26\n")
+    assert not closed("2027-01-26") and closed("2027-01-27")
     (tmp_path / "results" / "reports").mkdir(parents=True)
     (tmp_path / "results" / "reports" / "2026-12-27.md").write_text("done")
     assert closed("2026-12-27")
