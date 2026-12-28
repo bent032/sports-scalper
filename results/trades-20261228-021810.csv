@@ -1,0 +1,8 @@
+variant,game,team,opened,closed,qty,entry,exit,fees,pnl,expected_edge,bet_pct,why
+nba_81,NBA:2026-12-27:Pistons-Trail Blazers,Pistons,1798424383.8,1798425123.5,89,0.95,1.0,0.3,4.15,,0.08,settled
+nhl_81,NHL:2026-12-27:Islanders-Senators,Islanders,1798425049.3,1798426264.2,61,0.82,1.0,0.64,10.34,,0.05,settled
+nhl_81,NHL:2026-12-27:Avalanche-Ducks,Ducks,1798428674.0,1798429466.5,79,0.81,1.0,0.86,14.15,,0.0625,settled
+nba_81,NBA:2026-12-27:Timberwolves-Warriors,Timberwolves,1798429079.6,1798430487.3,65,0.81,0.0,0.71,-53.36,,0.05,settled
+nba_81,NBA:2026-12-27:76ers-Clippers,76ers,1798430773.8,1798432178.3,102,0.86,1.0,0.86,13.42,,0.0875,settled
+nba_81,NBA:2026-12-27:Grizzlies-Lakers,Lakers,1798430166.1,1798432238.3,72,0.91,1.0,0.42,6.06,,0.0625,settled
+nfl_81,NFL:2026-12-27:Cowboys-Jaguars,Jaguars,1798431047.4,1798432598.4,61,0.83,1.0,0.61,9.76,,0.05,settled
