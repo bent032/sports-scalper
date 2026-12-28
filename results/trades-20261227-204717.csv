@@ -1,0 +1,16 @@
+variant,game,team,opened,closed,qty,entry,exit,fees,pnl,expected_edge,bet_pct,why
+standard_1s,NFL:2026-12-27:Chargers-Dolphins,Chargers,1798405354.7,1798405355.7,92,0.71,0.62,2.85,-11.13,0.0246,0.0744,gap closed
+football_longshot,NFL:2026-12-27:Chargers-Dolphins,Dolphins,1798405610.3,1798405855.8,2500,0.04,0.0,6.72,-106.72,,0.1,settled
+nfl_81,NFL:2026-12-27:Browns-Ravens,Ravens,1798404458.3,1798407288.5,69,0.95,1.0,0.23,3.22,,0.0663,settled
+nhl_81,NHL:2026-12-27:Blackhawks-Flyers,Blackhawks,1798409857.0,1798411355.4,11,0.81,1.0,0.12,1.97,,0.05,settled
+nba_81,NBA:2026-12-27:Rockets-Thunder,Thunder,1798411095.6,1798412527.3,108,0.81,1.0,1.17,19.35,,0.0875,settled
+standard_1s,NFL:2026-12-27:Raiders-Titans,Raiders,1798415366.4,1798415367.5,57,0.89,0.87,0.86,-2.0,0.0111,0.0519,gap closed
+standard,NFL:2026-12-27:Raiders-Titans,Raiders,1798415368.3,1798415390.0,58,0.88,0.88,0.86,-0.86,0.0111,0.0519,gap closed
+nfl_81,NFL:2026-12-27:Raiders-Titans,Raiders,1798414738.9,1798416092.2,96,0.95,1.0,0.32,4.48,,0.0913,settled
+football_longshot,NFL:2026-12-27:Raiders-Titans,Titans,1798415327.2,1798416092.2,856,0.09,0.0,4.91,-81.95,,0.0863,settled
+nhl_81,NHL:2026-12-27:Blues-Rangers,Rangers,1798416246.3,1798418871.3,56,0.89,1.0,0.39,5.77,,0.05,settled
+nba_81,NBA:2026-12-27:Cavaliers-Wizards,Cavaliers,1798419570.8,1798421116.2,69,0.95,1.0,0.23,3.22,,0.065,settled
+nba_81,NBA:2026-12-27:Jazz-Kings,Jazz,1798420657.5,1798421591.9,77,0.82,1.0,0.8,13.06,,0.0625,settled
+nhl_81,NHL:2026-12-27:Blue Jackets-Oilers,Oilers,1798420332.0,1798421954.5,50,0.84,1.0,0.48,7.52,,0.05,settled
+nba_81,NBA:2026-12-27:Knicks-Nets,Knicks,1798419366.4,1798422146.8,74,0.85,1.0,0.67,10.43,,0.0625,settled
+nba_81,NBA:2026-12-27:Heat-Hornets,Hornets,1798419366.4,1798422147.6,89,0.87,1.0,0.71,10.86,,0.0763,settled

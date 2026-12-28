@@ -1,0 +1,6 @@
+variant,game,team,opened,closed,qty,entry,exit,fees,pnl,expected_edge,bet_pct,why
+nfl_81,NFL:2026-12-27:Panthers-Steelers,Panthers,1798403526.3,1798424238.0,95,0.92,1.0,0.49,7.11,,0.0875,settled
+nfl_81,NFL:2026-12-27:Chargers-Dolphins,Chargers,1798403526.3,1798424238.0,74,0.84,1.0,0.7,11.14,,0.0625,settled
+epl_81,EPL:2026-12-27:Arsenal-Crystal Palace,Arsenal,1798403430.3,1798424238.0,71,0.88,0.0,0.53,-63.01,,0.0625,settled
+football_longshot,NFL:2026-12-27:Browns-Ravens,Browns,1798404096.1,1798424238.0,1407,0.04,0.0,3.79,-60.07,,0.0563,settled
+football_longshot,NFL:2026-12-27:Panthers-Steelers,Steelers,1798404096.1,1798424238.1,2376,0.03,0.0,4.84,-76.12,,0.0713,settled
