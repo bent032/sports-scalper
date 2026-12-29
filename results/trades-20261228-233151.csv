@@ -1,0 +1,23 @@
+variant,game,team,opened,closed,qty,entry,exit,fees,pnl,expected_edge,bet_pct,why
+standard_1s,NCAAMB:2026-12-28:Charleston Southern-Old Dominion,Old Dominion,1798501430.2,1798501431.3,5,0.82,0.75,0.1224,-0.4724,0.0107,0.0512,gap closed
+standard_1s,NCAAMB:2026-12-28:Charleston Southern-Old Dominion,Old Dominion,1798501430.2,1798501432.3,5,0.82,0.75,0.1224,-0.4724,0.0107,0.0512,stop
+standard_1s,NCAAMB:2026-12-28:Charleston Southern-Old Dominion,Old Dominion,1798501430.2,1798501433.3,52,0.82,0.75,1.2352,-4.8752,0.0107,0.0512,stop
+standard,NCAAMB:2026-12-28:Charleston Southern-Old Dominion,Old Dominion,1798501431.9,1798501435.1,22,0.76,0.75,0.5739,-0.7939,0.0107,0.0512,gap closed
+standard,NCAAMB:2026-12-28:Charleston Southern-Old Dominion,Old Dominion,1798501431.9,1798501438.3,2,0.76,0.75,0.0558,-0.0758,0.0107,0.0512,gap closed
+standard,NCAAMB:2026-12-28:Charleston Southern-Old Dominion,Old Dominion,1798501431.9,1798501441.4,38,0.76,0.74,1.0103,-1.7703,0.0107,0.0512,gap closed
+cbb_81,NCAAMB:2026-12-28:Charleston Southern-Old Dominion,Old Dominion,1798501351.3,1798502691.9,58,0.85,1.0,0.52,8.18,,0.05,settled
+cbb_81,NCAAMB:2026-12-28:Johns Hopkins-Towson,Towson,1798504806.2,1798506078.6,75,0.92,1.0,0.39,5.61,,0.0687,settled
+cfb_81,NCAAF:2026-12-28:Arizona-Duke,Arizona,1798505046.3,1798508448.5,67,0.91,1.0,0.39,5.64,,0.0612,settled
+football_longshot,NCAAF:2026-12-28:Arizona-Duke,Duke,1798505658.2,1798508448.5,1105,0.06,0.0,4.37,-70.67,,0.0663,settled
+nhl_81,NHL:2026-12-28:Capitals-Oilers,Capitals,1798510237.3,1798512215.5,61,0.81,1.0,0.66,10.93,,0.05,settled
+cbb_81,NCAAMB:2026-12-28:Central Arkansas-Stetson,Central Arkansas,1798510304.6,1798512295.3,58,0.95,1.0,0.2,2.7,,0.055,settled
+nhl_81,NHL:2026-12-28:Red Wings-Sabres,Red Wings,1798509846.2,1798512398.4,70,0.89,1.0,0.48,7.22,,0.0625,settled
+nhl_81,NHL:2026-12-28:Panthers-Predators,Panthers,1798510283.7,1798513105.3,77,0.81,1.0,0.83,13.8,,0.0625,settled
+nba_81,NBA:2026-12-28:Pelicans-Raptors,Raptors,1798511166.4,1798513397.9,75,0.94,1.0,0.3,4.2,,0.0713,settled
+cbb_81,NCAAMB:2026-12-28:Tarleton State-West Florida,Tarleton State,1798512480.4,1798514091.6,106,0.95,1.0,0.36,4.94,,0.1,settled
+nba_81,NBA:2026-12-28:Cavaliers-Celtics,Celtics,1798513762.9,1798515690.1,61,0.82,1.0,0.64,10.34,,0.05,settled
+nfl_81,NFL:2026-12-28:Giants-Lions,Lions,1798516090.5,1798518273.4,60,0.82,1.0,0.62,10.18,,0.05,settled
+football_longshot,NFL:2026-12-28:Giants-Lions,Giants,1798516706.4,1798518273.4,516,0.09,0.0,2.96,-49.4,,0.05,settled
+nba_81,NBA:2026-12-28:Suns-Warriors,Suns,1798516566.1,1798518695.7,101,0.85,1.0,0.91,14.24,,0.085,settled
+standard,NHL:2026-12-28:Canucks-Kings,Canucks,1798519387.1,1798519402.5,237,0.18,0.25,5.57,11.02,0.0409,0.1,gap closed
+picky,NHL:2026-12-28:Canucks-Kings,Canucks,1798519387.1,1798519402.5,237,0.18,0.25,5.57,11.02,0.0409,0.0682,gap closed
