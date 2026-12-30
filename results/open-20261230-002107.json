@@ -9,27 +9,5 @@
   "entry": 0.84,
   "fees": 0.7,
   "ticker": "KXNBAGAME-26DEC29HOULAL-LAL"
- },
- {
-  "variant": "cbb_81",
-  "bet_pct": 0.05,
-  "game": "NCAAMB:2026-12-29:Air Force-Utah",
-  "team": "Utah",
-  "opened": 1798606081.6,
-  "qty": 66,
-  "entry": 0.81,
-  "fees": 0.72,
-  "ticker": "KXNCAAMBGAME-26DEC29AFAUTAH-UTAH"
- },
- {
-  "variant": "cbb_81",
-  "bet_pct": 0.0875,
-  "game": "NCAAMB:2026-12-29:San Diego State-UCLA",
-  "team": "UCLA",
-  "opened": 1798606091.6,
-  "qty": 114,
-  "entry": 0.82,
-  "fees": 1.18,
-  "ticker": "KXNCAAMBGAME-26DEC29SDSUUCLA-UCLA"
  }
 ]
