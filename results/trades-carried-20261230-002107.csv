@@ -1,3 +1,4 @@
 variant,game,team,opened,closed,qty,entry,exit,fees,pnl,expected_edge,bet_pct,why
 cbb_81,NCAAMB:2026-12-29:Air Force-Utah,Utah,1798606081.6,1798611107.3,66,0.81,0.0,0.72,-54.18,,0.05,settled
 cbb_81,NCAAMB:2026-12-29:San Diego State-UCLA,UCLA,1798606091.6,1798611107.3,114,0.82,1.0,1.18,19.34,,0.0875,settled
+nba_81,NBA:2026-12-29:Lakers-Rockets,Lakers,1798608366.2,1798656541.7,74,0.84,1.0,0.7,11.14,,0.0625,settled
