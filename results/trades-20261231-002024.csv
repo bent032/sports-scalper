@@ -1,0 +1,44 @@
+variant,game,team,opened,closed,qty,entry,exit,fees,pnl,expected_edge,bet_pct,why
+standard,NCAAMB:2026-12-30:East Tennessee State-Mercer,East Tennessee State,1798677737.0,1798677748.2,218,0.24,0.22,5.41,-9.77,0.0131,0.0552,gap closed
+standard_1s,NCAAMB:2026-12-30:East Tennessee State-Mercer,East Tennessee State,1798677735.1,1798677748.2,216,0.24,0.22,5.36,-9.68,0.0131,0.0552,gap closed
+standard,NCAAMB:2026-12-30:Tennessee Tech-Wofford,Tennessee Tech,1798679128.8,1798679133.1,63,0.86,0.83,1.17,-3.06,0.0147,0.0579,gap closed
+standard_1s,NCAAMB:2026-12-30:Tennessee Tech-Wofford,Tennessee Tech,1798679126.8,1798679133.1,62,0.86,0.83,1.15,-3.01,0.0147,0.0579,gap closed
+cbb_81,NCAAMB:2026-12-30:Northern Illinois-Youngstown State,Northern Illinois,1798677646.1,1798679217.1,58,0.82,1.0,0.6,9.84,,0.05,settled
+cbb_81,NCAAMB:2026-12-30:Providence-St. John's,Providence,1798677606.1,1798679468.1,63,0.95,1.0,0.21,2.94,,0.0625,settled
+cbb_81,NCAAMB:2026-12-30:Tennessee Tech-Wofford,Tennessee Tech,1798678805.8,1798679819.8,73,0.81,1.0,0.79,13.08,,0.0625,settled
+cbb_81,NCAAMB:2026-12-30:East Tennessee State-Mercer,East Tennessee State,1798679419.5,1798679940.7,1,0.89,1.0,0.01,0.1,,0.05,settled
+cbb_81,NCAAMB:2026-12-30:Purdue-USC,Purdue,1798677676.5,1798680773.9,59,0.81,1.0,0.64,10.57,,0.05,settled
+cbb_81,NCAAMB:2026-12-30:Green Bay-Oakland,Oakland,1798681206.2,1798682710.0,54,0.92,1.0,0.28,4.04,,0.05,settled
+cbb_81,NCAAMB:2026-12-30:IU Indianapolis-Northern Kentucky,Northern Kentucky,1798681206.2,1798682809.9,60,0.82,0.0,0.62,-49.82,,0.05,settled
+cbb_81,NCAAMB:2026-12-30:Detroit Mercy-Milwaukee,Milwaukee,1798681206.2,1798682820.0,2,0.84,1.0,0.02,0.3,,0.05,settled
+cbb_81,NCAAMB:2026-12-30:The Citadel-UNC Greensboro,UNC Greensboro,1798681412.5,1798682820.0,50,0.94,1.0,0.2,2.8,,0.05,settled
+cbb_81,NCAAMB:2026-12-30:Purdue Fort Wayne-Robert Morris,Robert Morris,1798681206.2,1798682930.7,70,0.88,1.0,0.52,7.88,,0.0625,settled
+cbb_81,NCAAMB:2026-12-30:Rhode Island-Saint Joseph's,Saint Joseph's,1798681700.6,1798683302.2,21,0.81,1.0,0.23,3.76,,0.05,settled
+standard_1s,NCAAMB:2026-12-30:Louisville-Virginia Tech,Louisville,1798683409.4,1798683410.5,1,0.49,0.48,0.0375,-0.0475,0.0152,0.0586,gap closed
+standard_1s,NCAAMB:2026-12-30:Louisville-Virginia Tech,Louisville,1798683409.4,1798683411.5,1,0.49,0.48,0.0375,-0.0475,0.0152,0.0586,gap closed
+standard,NCAAMB:2026-12-30:Louisville-Virginia Tech,Louisville,1798683411.5,1798683440.4,109,0.49,0.47,3.82,-6.0,0.0152,0.0586,gap closed
+standard_1s,NCAAMB:2026-12-30:Louisville-Virginia Tech,Louisville,1798683409.4,1798683440.4,107,0.49,0.47,3.745,-5.885,0.0152,0.0586,gap closed
+cbb_81,NCAAMB:2026-12-30:Fordham-Saint Louis,Fordham,1798681815.3,1798684385.4,61,0.81,1.0,0.66,10.93,,0.05,settled
+cbb_81,NCAAMB:2026-12-30:Tulane-UAB,Tulane,1798683450.8,1798684617.1,58,0.83,1.0,0.58,9.28,,0.05,settled
+nba_81,NBA:2026-12-30:Pelicans-Pistons,Pistons,1798682166.1,1798684731.2,67,0.94,1.0,0.27,3.75,,0.0625,settled
+standard_1s,NHL:2026-12-30:Panthers-Sabres,Panthers,1798685942.6,1798685943.8,225,0.4,0.38,7.5,-12.0,0.1108,0.1,gap closed
+standard,NHL:2026-12-30:Panthers-Sabres,Panthers,1798685944.6,1798685947.6,226,0.39,0.38,7.5,-9.76,0.1108,0.1,gap closed
+picky,NHL:2026-12-30:Panthers-Sabres,Panthers,1798685944.6,1798685947.6,237,0.39,0.38,7.86,-10.23,0.1108,0.1,gap closed
+nhl_81,NHL:2026-12-30:Panthers-Sabres,Panthers,1798685833.1,1798686211.6,125,0.85,1.0,1.12,17.63,,0.1,settled
+nba_81,NBA:2026-12-30:Raptors-Wizards,Raptors,1798683966.1,1798686664.6,93,0.95,1.0,0.31,4.34,,0.0875,settled
+cbb_81,NCAAMB:2026-12-30:Colorado State-Wisconsin,Wisconsin,1798684806.3,1798686903.9,72,0.9,1.0,0.46,6.74,,0.0662,settled
+cbb_81,NCAAMB:2026-12-30:St. Bonaventure-VCU,St. Bonaventure,1798684806.3,1798687485.6,66,0.93,1.0,0.31,4.31,,0.0625,settled
+nba_81,NBA:2026-12-30:Bulls-Celtics,Celtics,1798685781.1,1798687520.8,93,0.95,1.0,0.31,4.34,,0.0875,settled
+cbb_81,NCAAMB:2026-12-30:Georgetown-Xavier,Georgetown,1798684806.3,1798687605.7,64,0.95,1.0,0.22,2.98,,0.0625,settled
+nhl_81,NHL:2026-12-30:Bruins-Oilers,Oilers,1798686010.6,1798687862.7,65,0.81,1.0,0.71,11.64,,0.05,settled
+cbb_81,NCAAMB:2026-12-30:Louisville-Virginia Tech,Louisville,1798686571.1,1798687887.0,16,0.84,1.0,0.16,2.4,,0.05,settled
+cbb_81,NCAAMB:2026-12-30:South Florida-Tulsa,Tulsa,1798685626.2,1798688207.9,74,0.82,0.0,0.77,-61.45,,0.0625,settled
+cbb_81,NCAAMB:2026-12-30:Little Rock-Stetson,Little Rock,1798684852.1,1798688217.6,77,0.94,1.0,0.31,4.31,,0.0737,settled
+cbb_81,NCAAMB:2026-12-30:George Washington-Loyola Chicago,Loyola Chicago,1798685599.5,1798689060.5,75,0.81,0.0,0.81,-61.56,,0.0625,settled
+cfb_81,NCAAF:2026-12-30:Miami-Utah,Utah,1798686898.1,1798690314.3,79,0.81,1.0,0.86,14.15,,0.0625,settled
+football_longshot,NCAAF:2026-12-30:Miami-Utah,Miami,1798688992.9,1798690314.3,705,0.1,0.0,4.45,-74.95,,0.1,settled
+nba_81,NBA:2026-12-30:76ers-Suns,Suns,1798689507.5,1798691824.2,79,0.81,1.0,0.86,14.15,,0.0625,settled
+nba_81,NBA:2026-12-30:Jazz-Knicks,Knicks,1798691483.1,1798693025.3,76,0.84,1.0,0.72,11.44,,0.0625,settled
+nhl_81,NHL:2026-12-30:Canucks-Kraken,Canucks,1798692232.0,1798693605.7,67,0.81,1.0,0.73,12.0,,0.05,settled
+nba_81,NBA:2026-12-30:Rockets-Warriors,Warriors,1798694543.2,1798695067.0,62,0.84,1.0,0.59,9.33,,0.05,settled
+nhl_81,NHL:2026-12-30:Kings-Maple Leafs,Kings,1798694568.6,1798695537.3,108,0.89,1.0,0.75,11.13,,0.0875,settled
