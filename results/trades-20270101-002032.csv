@@ -1,0 +1,20 @@
+variant,game,team,opened,closed,qty,entry,exit,fees,pnl,expected_edge,bet_pct,why
+cbb_81,NCAAMB:2026-12-31:Kennesaw State-Western Kentucky,Western Kentucky,1798764468.3,1798766450.0,70,0.81,1.0,0.76,12.54,,0.0625,settled
+cbb_81,NCAAMB:2026-12-31:Charlotte-Florida Atlantic,Florida Atlantic,1798764411.0,1798766589.2,56,0.81,1.0,0.61,10.03,,0.05,settled
+nhl_81,NHL:2026-12-31:Avalanche-Mammoth,Avalanche,1798767335.1,1798769324.2,70,0.81,0.0,0.76,-57.46,,0.05,settled
+standard,NHL:2026-12-31:Rangers-Stars,Stars,1798770196.3,1798770199.3,79,0.59,0.58,2.69,-3.48,0.0122,0.0536,gap closed
+standard_1s,NCAAMB:2026-12-31:North Texas-Wichita State,Wichita State,1798773494.5,1798773503.0,67,0.63,0.65,2.17,-0.83,0.0117,0.0529,gap closed
+standard_1s,NBA:2026-12-31:Heat-Thunder,Thunder,1798773851.7,1798773852.8,68,0.71,0.64,2.09,-6.85,0.0153,0.0588,gap closed
+standard,NBA:2026-12-31:Heat-Thunder,Thunder,1798773853.6,1798773856.7,69,0.65,0.64,2.22,-2.91,0.0153,0.0588,gap closed
+nba_81,NBA:2026-12-31:Lakers-Pelicans,Lakers,1798772196.8,1798774380.6,91,0.95,1.0,0.31,4.24,,0.0813,settled
+nhl_81,NHL:2026-12-31:Flames-Jets,Flames,1798772791.9,1798774602.7,104,0.9,1.0,0.66,9.74,,0.0863,settled
+nba_81,NBA:2026-12-31:Heat-Thunder,Thunder,1798773617.5,1798774674.6,110,0.85,1.0,0.99,15.51,,0.0875,settled
+cbb_81,NCAAMB:2026-12-31:North Texas-Wichita State,Wichita State,1798772282.7,1798775466.1,57,0.81,1.0,0.62,10.21,,0.05,settled
+cbb_81,NCAAMB:2026-12-31:Southern Indiana-Tennessee State,Tennessee State,1798773906.3,1798775573.6,53,0.93,1.0,0.25,3.46,,0.0525,settled
+cbb_81,NCAAMB:2026-12-31:California Baptist-UC Santa Barbara,UC Santa Barbara,1798774806.2,1798776396.6,111,0.84,1.0,1.05,16.71,,0.1,settled
+cfb_81,NCAAF:2026-12-31:Baylor-Missouri,Missouri,1798773246.3,1798777880.0,57,0.85,1.0,0.51,8.04,,0.05,settled
+football_longshot,NCAAF:2026-12-31:Baylor-Missouri,Baylor,1798773865.0,1798777880.0,1282,0.1,0.0,8.08,-136.28,,0.1,settled
+nfl_81,NFL:2026-12-31:Bengals-Ravens,Ravens,1798776682.8,1798778452.6,60,0.83,0.0,0.6,-50.4,,0.05,settled
+football_longshot,NFL:2026-12-31:Bengals-Ravens,Bengals,1798776726.6,1798778452.6,281,0.1,1.0,1.78,251.12,,0.05,settled
+nba_81,NBA:2026-12-31:Knicks-Suns,Suns,1798775766.0,1798778583.0,74,0.92,1.0,0.39,5.53,,0.0625,settled
+nhl_81,NHL:2026-12-31:Rangers-Stars,Rangers,1798777852.8,1798778793.6,67,0.81,1.0,0.73,12.0,,0.05,settled
