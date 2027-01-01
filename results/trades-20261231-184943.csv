@@ -1,0 +1,43 @@
+variant,game,team,opened,closed,qty,entry,exit,fees,pnl,expected_edge,bet_pct,why
+cbb_81,NCAAMB:2026-12-31:Monmouth-Stony Brook,Stony Brook,1798746920.8,1798747308.0,27,0.9,1.0,0.18,2.52,,0.1,settled
+standard,NCAAF:2026-12-31:Florida-Nebraska,Nebraska,1798748702.1,1798748706.3,61,0.72,0.71,1.75,-2.36,0.0345,0.0908,gap closed
+picky,NCAAF:2026-12-31:Florida-Nebraska,Nebraska,1798748702.1,1798748706.3,61,0.72,0.71,1.75,-2.36,0.0345,0.0575,gap closed
+nba_81,NBA:2026-12-31:Hornets-Spurs,Spurs,1798746966.2,1798748951.2,70,0.94,1.0,0.28,3.92,,0.0625,settled
+cfb_81,NCAAF:2026-12-31:Florida-Nebraska,Florida,1798746246.2,1798749344.7,70,0.93,0.0,0.32,-65.42,,0.0625,settled
+football_longshot,NCAAF:2026-12-31:Florida-Nebraska,Nebraska,1798746858.2,1798749344.7,696,0.06,1.0,2.75,651.49,,0.0663,settled
+cbb_81,NCAAMB:2026-12-31:Elon-North Carolina A&T,North Carolina A&T,1798749606.2,1798751483.0,83,0.93,1.0,0.38,5.43,,0.0875,settled
+cbb_81,NCAAMB:2026-12-31:Bellarmine-North Alabama,North Alabama,1798749869.0,1798751693.6,2,0.82,1.0,0.03,0.33,,0.05,settled
+cbb_81,NCAAMB:2026-12-31:Central Arkansas-Florida Gulf Coast,Florida Gulf Coast,1798749858.2,1798751804.8,72,0.95,1.0,0.24,3.36,,0.0775,settled
+cbb_81,NCAAMB:2026-12-31:Campbell-UNC Wilmington,UNC Wilmington,1798750029.8,1798751943.7,53,0.82,1.0,0.55,8.99,,0.05,settled
+cbb_81,NCAAMB:2026-12-31:Arkansas State-James Madison,James Madison,1798750411.3,1798752646.3,54,0.81,1.0,0.59,9.67,,0.05,settled
+nhl_81,NHL:2026-12-31:Canadiens-Lightning,Canadiens,1798751046.2,1798753469.5,76,0.91,1.0,0.44,6.4,,0.0625,settled
+nhl_81,NHL:2026-12-31:Hurricanes-Red Wings,Hurricanes,1798751046.2,1798753530.2,81,0.86,1.0,0.69,10.65,,0.0625,settled
+standard_1s,NCAAMB:2026-12-31:Missouri State-Sam Houston,Sam Houston,1798755156.0,1798755157.2,447,0.13,0.12,6.85,-11.32,0.0212,0.0687,gap closed
+standard,NCAAMB:2026-12-31:Missouri State-Sam Houston,Sam Houston,1798755157.8,1798755160.8,450,0.13,0.12,6.9,-11.4,0.0212,0.0687,gap closed
+cbb_81,NCAAMB:2026-12-31:Jacksonville-UT Arlington,Jacksonville,1798753206.1,1798755296.0,65,0.87,1.0,0.52,7.93,,0.0625,settled
+cbb_81,NCAAMB:2026-12-31:Lipscomb-West Georgia,Lipscomb,1798753358.9,1798756129.6,96,0.94,1.0,0.38,5.38,,0.1,settled
+standard,NCAAMB:2026-12-31:Marshall-South Alabama,South Alabama,1798756124.5,1798756146.8,1,0.21,0.17,0.0216,-0.0616,0.0145,0.0575,gap closed
+standard_1s,NCAAMB:2026-12-31:Marshall-South Alabama,South Alabama,1798756122.5,1798756146.8,1,0.22,0.17,0.022,-0.072,0.0145,0.0575,gap closed
+standard,NCAAMB:2026-12-31:Marshall-South Alabama,South Alabama,1798756124.5,1798756156.3,50,0.21,0.17,1.0823,-3.0823,0.0145,0.0575,gap closed
+standard_1s,NCAAMB:2026-12-31:Marshall-South Alabama,South Alabama,1798756122.5,1798756156.3,50,0.22,0.17,1.1021,-3.6021,0.0145,0.0575,gap closed
+standard_1s,NCAAMB:2026-12-31:Marshall-South Alabama,South Alabama,1798756122.5,1798756157.3,50,0.22,0.17,1.1021,-3.6021,0.0145,0.0575,stop
+standard_1s,NCAAMB:2026-12-31:Marshall-South Alabama,South Alabama,1798756122.5,1798756158.3,50,0.22,0.17,1.1021,-3.6021,0.0145,0.0575,stop
+standard,NCAAMB:2026-12-31:Marshall-South Alabama,South Alabama,1798756124.5,1798756159.3,50,0.21,0.17,1.0823,-3.0823,0.0145,0.0575,gap closed
+standard_1s,NCAAMB:2026-12-31:Marshall-South Alabama,South Alabama,1798756122.5,1798756159.3,50,0.22,0.17,1.1021,-3.6021,0.0145,0.0575,stop
+standard_1s,NCAAMB:2026-12-31:Marshall-South Alabama,South Alabama,1798756122.5,1798756160.4,34,0.22,0.17,0.7494,-2.4494,0.0145,0.0575,stop
+standard,NCAAMB:2026-12-31:Marshall-South Alabama,South Alabama,1798756124.5,1798756162.3,50,0.21,0.17,1.0823,-3.0823,0.0145,0.0575,gap closed
+standard,NCAAMB:2026-12-31:Marshall-South Alabama,South Alabama,1798756124.5,1798756165.3,50,0.21,0.17,1.0823,-3.0823,0.0145,0.0575,gap closed
+standard,NCAAMB:2026-12-31:Marshall-South Alabama,South Alabama,1798756124.5,1798756168.3,36,0.21,0.17,0.7792,-2.2192,0.0145,0.0575,gap closed
+cbb_81,NCAAMB:2026-12-31:Georgia Southern-Louisiana,Georgia Southern,1798753206.1,1798756992.0,51,0.89,1.0,0.35,5.26,,0.05,settled
+cbb_81,NCAAMB:2026-12-31:Missouri State-Sam Houston,Missouri State,1798755088.4,1798757092.2,7,0.81,1.0,0.08,1.25,,0.0875,settled
+nhl_81,NHL:2026-12-31:Blues-Golden Knights,Blues,1798756143.4,1798757213.0,87,0.81,1.0,0.94,15.59,,0.0625,settled
+cbb_81,NCAAMB:2026-12-31:Northern Arizona-Weber State,Northern Arizona,1798756806.3,1798758405.8,62,0.92,1.0,0.32,4.64,,0.0625,settled
+cbb_81,NCAAMB:2026-12-31:Cal State Northridge-Sacramento State,Cal State Northridge,1798756806.3,1798758707.0,51,0.9,1.0,0.33,4.77,,0.05,settled
+cbb_81,NCAAMB:2026-12-31:Marshall-South Alabama,South Alabama,1798757652.7,1798758707.0,71,0.81,1.0,0.77,12.72,,0.0625,settled
+cbb_81,NCAAMB:2026-12-31:Florida International-New Mexico State,Florida International,1798756883.0,1798759018.8,2,0.83,1.0,0.02,0.32,,0.05,settled
+cbb_81,NCAAMB:2026-12-31:Montana State-Portland State,Montana State,1798756841.6,1798759018.8,70,0.95,1.0,0.24,3.26,,0.0725,settled
+cbb_81,NCAAMB:2026-12-31:Abilene Christian-North Florida,North Florida,1798756806.3,1798759912.4,66,0.87,1.0,0.53,8.05,,0.0625,settled
+nba_81,NBA:2026-12-31:Nuggets-Timberwolves,Nuggets,1798758258.1,1798760238.4,65,0.81,1.0,0.71,11.64,,0.05,settled
+standard_1s,NCAAMB:2026-12-31:Jacksonville State-Middle Tennessee,Jacksonville State,1798760663.0,1798760664.4,78,0.59,0.55,2.69,-5.81,0.0129,0.0549,gap closed
+standard,NCAAMB:2026-12-31:Jacksonville State-Middle Tennessee,Jacksonville State,1798760665.0,1798760676.4,1,0.56,0.54,0.04,-0.06,0.0129,0.0549,gap closed
+cbb_81,NCAAMB:2026-12-31:Jacksonville State-Middle Tennessee,Middle Tennessee,1798760822.8,1798761194.7,55,0.87,0.0,0.44,-48.29,,0.05,settled
