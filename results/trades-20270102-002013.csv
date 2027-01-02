@@ -1,0 +1,6 @@
+variant,game,team,opened,closed,qty,entry,exit,fees,pnl,expected_edge,bet_pct,why
+nhl_81,NHL:2027-01-01:Penguins-Wild,Wild,1798851846.1,1798854079.8,75,0.85,1.0,0.67,10.58,,0.0625,settled
+nba_81,NBA:2027-01-01:Magic-Pistons,Pistons,1798856766.2,1798859108.6,69,0.89,1.0,0.48,7.11,,0.0562,settled
+nba_81,NBA:2027-01-01:76ers-Bucks,76ers,1798858580.7,1798860422.5,83,0.82,1.0,0.86,14.08,,0.0625,settled
+nba_81,NBA:2027-01-01:Mavericks-Rockets,Mavericks,1798860381.8,1798862227.4,83,0.83,1.0,0.82,13.29,,0.0625,settled
+nba_81,NBA:2027-01-01:Celtics-Jazz,Celtics,1798863966.0,1798865727.9,77,0.92,1.0,0.4,5.76,,0.0625,settled
