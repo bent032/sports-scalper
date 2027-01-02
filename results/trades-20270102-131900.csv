@@ -1,0 +1,9 @@
+variant,game,team,opened,closed,qty,entry,exit,fees,pnl,expected_edge,bet_pct,why
+epl_81,EPL:2027-01-02:Brighton & Hove Albion-Manchester United,Brighton & Hove Albion,1798898563.1,1798899947.1,83,0.81,1.0,0.9,14.87,,0.0625,settled
+epl_81,EPL:2027-01-02:Coventry City-Liverpool,Liverpool,1798908397.6,1798908860.0,23,0.88,1.0,0.18,2.58,,0.05,settled
+epl_81,EPL:2027-01-02:Arsenal-Ipswich Town,Arsenal,1798907430.1,1798908940.8,74,0.92,1.0,0.39,5.53,,0.0625,settled
+epl_81,EPL:2027-01-02:Hull City-Sunderland,Hull City,1798908084.4,1798908940.8,85,0.81,1.0,0.92,15.23,,0.0625,settled
+epl_81,EPL:2027-01-02:Fulham-Nottingham Forest,Nottingham Forest,1798907507.8,1798909051.1,68,0.81,1.0,0.74,12.18,,0.05,settled
+epl_81,EPL:2027-01-02:Brentford-Crystal Palace,Brentford,1798907430.1,1798909171.2,116,0.83,0.0,1.15,-97.43,,0.0875,settled
+standard,NHL:2027-01-02:Canadiens-Panthers,Canadiens,1798913720.9,1798913723.9,49,0.29,0.28,1.41,-1.9,0.0542,0.1,gap closed
+picky,NHL:2027-01-02:Canadiens-Panthers,Canadiens,1798913720.9,1798913723.9,49,0.29,0.28,1.41,-1.9,0.0542,0.0903,gap closed

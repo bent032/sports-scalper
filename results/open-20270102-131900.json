@@ -1,0 +1,57 @@
+[
+ {
+  "variant": "cbb_81",
+  "bet_pct": 0.0625,
+  "game": "NCAAMB:2027-01-02:Arizona-Iowa State",
+  "team": "Iowa State",
+  "opened": 1798915206.2,
+  "qty": 62,
+  "entry": 0.83,
+  "fees": 0.62,
+  "ticker": "KXNCAAMBGAME-27JAN02ARIZISU-ISU"
+ },
+ {
+  "variant": "cbb_81",
+  "bet_pct": 0.0625,
+  "game": "NCAAMB:2027-01-02:Iowa-Ohio State",
+  "team": "Iowa",
+  "opened": 1798915206.2,
+  "qty": 56,
+  "entry": 0.92,
+  "fees": 0.29,
+  "ticker": "KXNCAAMBGAME-27JAN02OSUIOWA-IOWA"
+ },
+ {
+  "variant": "cbb_81",
+  "bet_pct": 0.0587,
+  "game": "NCAAMB:2027-01-02:Baylor-Kansas State",
+  "team": "Baylor",
+  "opened": 1798915206.2,
+  "qty": 52,
+  "entry": 0.92,
+  "fees": 0.27,
+  "ticker": "KXNCAAMBGAME-27JAN02KSUBAY-BAY"
+ },
+ {
+  "variant": "cbb_81",
+  "bet_pct": 0.0625,
+  "game": "NCAAMB:2027-01-02:Seton Hall-Xavier",
+  "team": "Xavier",
+  "opened": 1798915206.2,
+  "qty": 58,
+  "entry": 0.88,
+  "fees": 0.43,
+  "ticker": "KXNCAAMBGAME-27JAN02HALLXAV-XAV"
+ },
+ {
+  "variant": "cbb_81",
+  "bet_pct": 0.0625,
+  "game": "NCAAMB:2027-01-02:Campbell-Towson",
+  "team": "Campbell",
+  "opened": 1798915397.4,
+  "qty": 63,
+  "entry": 0.81,
+  "fees": 0.68,
+  "ticker": "KXNCAAMBGAME-27JAN02TOWSCAMP-CAMP"
+ }
+]
